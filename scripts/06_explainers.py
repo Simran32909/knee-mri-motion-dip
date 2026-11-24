@@ -209,7 +209,7 @@ def fig_unet(p):
             fontsize=11, ha="center", color="#1864ab")
     ax.text(12.0, 0.5, "RIGHT half grows it back to full size\n→ paints the corrected image",
             fontsize=11, ha="center", color="#2b8a3e")
-    ax.text(8.5, 8.85, "The U-Net (~8 million learnable numbers; exact count once the model code exists). "
+    ax.text(8.5, 8.85, "The U-Net (9.4 million learnable numbers). "
             "Each box = 2 convolution layers (small sliding windows that detect patterns).", ha="center", fontsize=13, fontweight="bold")
 
     # training-step strip with real thumbnails
