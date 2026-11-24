@@ -94,7 +94,23 @@ def pairs_df():
     df["family"] = df.csv_key.map(meta["family"]).fillna("?")
     df["sequence"] = df.csv_key.map(meta["SeriesDescription"]).fillna("?")
     df["field_T"] = df.csv_key.map(meta["field_T"])
+    df["quant"] = df.sequence.str.lower().str.startswith("q")
+    inv = load_inventory()
+    if inv is not None:
+        key = inv.set_index(["split", "csv_key", "variant"])
+        idx = pd.MultiIndex.from_frame(df[["split", "csv_key", "variant"]])
+        df["shape_ok"] = key.reindex(idx).same_shape.fillna(True).astype(bool).values
+        df["shape_art"] = key.reindex(idx).shape_art.values
+        df["shape_clean"] = key.reindex(idx).shape_clean.values
+    else:
+        df["shape_ok"], df["shape_art"], df["shape_clean"] = True, "?", "?"
     return df.sort_values(["split", "plane", "patient", "series"]).reset_index(drop=True)
+
+
+@st.cache_data(ttl=600)
+def load_inventory():
+    p = ROOT / "data" / "inventory.csv"
+    return pd.read_csv(p, dtype={"series": str}) if p.exists() else None
 
 
 @st.cache_data(max_entries=8)
@@ -201,8 +217,8 @@ def page_overview():
 was **corrupted by patient motion** and a **rescan of the same knee** acquired afterwards without motion,
 taken in the same session. The rescan acts as the *clean reference* (ground truth) for restoration.
 
-* **Training cohort** — scans from 2020–2022 (1,341 pairs). We will split this by patient into train/val.
-* **Testing cohort** — scans from 2023 (103 pairs), released by the authors as a held-out test set.
+* **Training cohort** — scans from 2020–2022 (1,339 complete pairs). We will split this by patient into train/val.
+* **Testing cohort** — scans from 2023 (101 complete pairs), released by the authors as a held-out test set.
   It ships in two variants: **raw** and **processed** (`_N4_Norm` / `_N4_Norm_RegSyN` — bias-corrected,
   normalized and registered).
 * Each file is a 3-D **NIfTI** volume: a stack of ~20–25 thick 2-D slices of one knee in one plane.
@@ -213,8 +229,8 @@ taken in the same session. The rescan acts as the *clean reference* (ground trut
     c1.metric("Pairs in metadata", len(meta))
     c2.metric("Patients (metadata)", meta.index.str.replace(r"_(sagittal|coronal|transection)_\d+$", "",
                                                              regex=True).nunique())
-    c3.metric("Pairs downloaded so far", 0 if pairs.empty else len(pairs))
-    c4.metric("Test pairs downloaded", 0 if pairs.empty else int((pairs.split == "test").sum()))
+    c3.metric("Complete pairs on disk", 0 if pairs.empty else len(pairs))
+    c4.metric("Test pairs on disk", 0 if pairs.empty else int((pairs.split == "test").sum()))
 
     st.subheader("Pairs by sequence family × plane (from the authors' CSVs)")
     tab = pd.crosstab([meta.cohort, meta.family], meta.plane.map(PLANE_LABEL), margins=True)
@@ -243,7 +259,28 @@ taken in the same session. The rescan acts as the *clean reference* (ground trut
                        "ManufacturerModel", "StudyDate"]], width="stretch", height=300)
 
 
-def pair_selector():
+def mid_slice(V):
+    sl = to_display(V[:, :, V.shape[2] // 2])
+    return sl / max(np.percentile(V, 99.5), 1e-6)
+
+
+def show_mismatch(X, Y, zx, zy, row):
+    st.warning(
+        f"**This pair is unusable as-is.** The motion scan and the rescan have different sizes, so pixel "
+        f"(i, j) of one is not the same spot of the knee in the other.\n\n"
+        f"* motion scan X: {X.shape[0]}×{X.shape[1]} pixels, {X.shape[2]} slices, voxel "
+        f"{zx[0]:.2f}×{zx[1]:.2f}×{zx[2]:.2f} mm\n"
+        f"* rescan Y: {Y.shape[0]}×{Y.shape[1]} pixels, {Y.shape[2]} slices, voxel "
+        f"{zy[0]:.2f}×{zy[1]:.2f}×{zy[2]:.2f} mm")
+    fig, axs = fig_row(2, 5)
+    show(axs[0], mid_slice(X), f"X — middle slice ({X.shape[0]}×{X.shape[1]})", vmin=0, vmax=1)
+    show(axs[1], mid_slice(Y), f"Y — middle slice ({Y.shape[0]}×{Y.shape[1]})", vmin=0, vmax=1)
+    st.pyplot(fig, clear_figure=True)
+    st.caption("Each image is shown at its own size. Notice that the framing / coverage of the knee differs: "
+               "the radiographer changed the scan settings for the rescan.")
+
+
+def pair_selector(with_slider=True):
     pairs = pairs_df()
     if pairs.empty:
         st.warning("No complete pairs on disk yet — the download may still be running.")
@@ -260,6 +297,20 @@ def pair_selector():
     fam = sb.selectbox("Sequence family", ["all"] + sorted(p.family.unique()))
     if fam != "all":
         p = p[p.family == fam]
+    qv = sb.radio("Quantitative (q-) variant", ["include", "exclude", "only"], horizontal=True,
+                  help="Some protocols have a 'q' prefix (e.g. qpd_tse_fs_tra) — a slightly different "
+                       "version of the same sequence. See the Findings page.")
+    if qv == "exclude":
+        p = p[~p.quant]
+    elif qv == "only":
+        p = p[p.quant]
+    shp = sb.radio("Artifact/clean shapes", ["matching (usable)", "mismatched (problem)", "all"],
+                   help="Mismatched = the two scans have different sizes, so they cannot be compared "
+                        "pixel by pixel. See the Findings page.")
+    if shp.startswith("matching"):
+        p = p[p.shape_ok]
+    elif shp.startswith("mismatched"):
+        p = p[~p.shape_ok]
     q = sb.text_input("Filter patient id", "")
     if q:
         p = p[p.patient.str.contains(q)]
@@ -281,8 +332,11 @@ def pair_selector():
 
     X, zx, ax_x, dt = load_vol(row.art)
     Y, zy, ax_y, _ = load_vol(row.clean)
+    if Y.shape != X.shape:
+        show_mismatch(X, Y, zx, zy, row)
+        st.stop()
     nz = X.shape[2]
-    k = sb.slider("Slice", 0, nz - 1, nz // 2)
+    k = sb.slider("Slice", 0, nz - 1, nz // 2) if with_slider else nz // 2
     # normalise both by the clean volume's 99.5th percentile (same scale for X and Y)
     s = max(np.percentile(Y, 99.5), 1e-6)
     x = to_display(X[:, :, k]) / s
@@ -377,6 +431,56 @@ containing anatomy.
                  "raw intensity range X": [float(info["X"].min()), float(info["X"].max())],
                  "normalisation divisor (Y p99.5)": float(s),
                  **({k: str(v) for k, v in meta.loc[row.csv_key].items()} if row.csv_key in meta.index else {})})
+
+
+def page_all_slices():
+    st.header("All slices of one scan")
+    _, _, info = pair_selector(with_slider=False)
+    row, X, Y, s, z = info["row"], info["X"], info["Y"], info["scale"], info["zooms"]
+    nz = X.shape[2]
+    st.caption(f"**{row.patient}** · {PLANE_LABEL[row.plane]} · `{row.sequence}` · {nz} slices, "
+               f"{z[2]:.1f} mm apart (≈ {nz * z[2] / 10:.1f} cm of knee) · each slice {X.shape[0]}×{X.shape[1]} pixels")
+    sb = st.sidebar
+    sb.markdown("### Display")
+    mode = sb.radio("Show", ["X and Y side by side", "X only (motion)", "Y only (clean)", "X − Y (difference)"])
+    ncol = sb.slider("Slices per row", 2, 8, 4 if mode.startswith("X and Y") else 6)
+    hi = sb.slider("Window max (display contrast)", 0.2, 1.5, 1.0, 0.05)
+    explain(f"""
+* One scan file is a **3-D stack of {nz} flat slices**, numbered 0 to {nz - 1}. In a transverse scan,
+  consecutive slices step down the leg, {z[2]:.1f} mm at a time (orientation code `{info['axcodes']}`).
+* **X** = the motion scan, **Y** = the rescan without motion, same slice number = same position (if the
+  pair is well aligned). Both are divided by the same number, so brightness is comparable.
+* The number under each slice is **PSNR(X, Y)** for that slice (higher = X closer to Y) and the share of the
+  slice covered by tissue. Slices at the ends of the stack are often nearly empty or cut through the edge
+  of the knee; preprocessing will drop near-empty ones.
+* **X − Y**: red = X brighter, blue = X darker. Repeated parallel bands = motion ghosts; thin outlines that
+  follow the anatomy = the two scans are slightly shifted.
+""")
+
+    def u8(a, lo, hi_):
+        return (np.clip((a - lo) / (hi_ - lo), 0, 1) * 255).astype(np.uint8)
+    cmap = plt.get_cmap("RdBu_r")
+    cols = None
+    for j in range(nz):
+        xs, ys = to_display(X[:, :, j]) / s, to_display(Y[:, :, j]) / s
+        mse = np.mean((xs - ys) ** 2)
+        psnr_j = 10 * np.log10(1 / max(mse, 1e-12))
+        fg = float((ys > 0.08).mean())
+        if mode.startswith("X and Y"):
+            gap = np.full((xs.shape[0], max(2, xs.shape[1] // 40)), 255, np.uint8)
+            img = np.hstack([u8(xs, 0, hi), gap, u8(ys, 0, hi)])
+        elif mode.startswith("X only"):
+            img = u8(xs, 0, hi)
+        elif mode.startswith("Y only"):
+            img = u8(ys, 0, hi)
+        else:
+            img = (cmap(np.clip((xs - ys) / 0.5 + 0.5, 0, 1))[..., :3] * 255).astype(np.uint8)
+        if j % ncol == 0:
+            cols = st.columns(ncol)
+        cols[j % ncol].image(img, caption=f"slice {j} · PSNR {psnr_j:.1f} dB · tissue {fg:.0%}",
+                             width="stretch")
+    if mode.startswith("X and Y"):
+        st.caption("In each tile: left = X (motion), right = Y (clean).")
 
 
 def page_frequency():
@@ -531,6 +635,194 @@ handle on them (Section 5.2 of the proposal).
 """)
 
 
+DECISIONS_PATH = ROOT / "data" / "phase1_decisions.json"
+
+
+def page_findings():
+    import json
+    st.header("Findings — what the inventory found, in plain words")
+    inv = load_inventory()
+    if inv is None:
+        st.warning("data/inventory.csv not found — run `python scripts/00_inventory.py` first.")
+        st.stop()
+    inv = inv.copy()
+    inv["family"] = inv.sequence.map(seq_family)
+    inv["quant"] = inv.sequence.str.lower().str.startswith("q")
+    inv["Plane"] = inv.plane.map(PLANE_LABEL)
+
+    st.markdown("""
+The **inventory** is a script that opened every downloaded file and wrote one row per *pair* into
+`data/inventory.csv`. A **pair** = two 3-D scans of the same knee taken minutes apart:
+
+* **X — the motion scan**: the patient moved, so the image has ghosts / blur. This is the network's *input*.
+* **Y — the rescan**: the scan was repeated with the patient still. This is the *target* the network learns
+  to produce.
+
+For learning to work, X and Y must show **the same knee, in the same position, at the same size**, so that
+pixel (i, j) in X and pixel (i, j) in Y are the same spot of tissue. Most of the findings below are about
+checking exactly that.
+""")
+
+    # ---------------------------------------------------------------- 1. what we have
+    st.subheader("1 · How much data we have")
+    tr, te = inv[inv.split == "train"], inv[(inv.split == "test") & (inv.variant == "raw")]
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Training pairs (2020–22)", len(tr))
+    c2.metric("Training patients", tr.patient.nunique())
+    c3.metric("Test pairs (2023)", len(te))
+    c4.metric("Test patients", te.patient.nunique())
+    st.dataframe(pd.crosstab([inv.split, inv.variant], inv.Plane), width="stretch")
+    overlap = len(set(tr.patient) & set(te.patient))
+    st.markdown(f"""
+* **Training cohort** (2020–22) is what we learn from; later we cut ~15 % of its *patients* off as a
+  validation set for tuning.
+* **Test cohort** (2023) is the authors' held-out set — we only touch it once, at the very end.
+* **Patients shared between the two: {overlap}.** Good — the model will never be tested on a knee it
+  trained on (that would inflate the scores).
+* Every test pair comes twice: **raw** and **processed** (explained in section 5). That is why the test
+  rows appear twice in the table.
+""")
+
+    # ---------------------------------------------------------------- 2. scan types
+    st.subheader("2 · Scan types (which subset to use)")
+    st.markdown("""
+An MRI machine can be set up to make different tissues bright. The dataset mixes several such *protocols*:
+
+| Family | What it looks like | Why it matters |
+|---|---|---|
+| **PD-FS** (proton density, fat-suppressed) | fluid bright, fat dark | standard knee protocol; by far the largest group |
+| **T1** | fat bright, good anatomy | smaller group |
+| **T2** | — | only a handful of pairs |
+
+Mixing protocols would make the comparison between our models noisy, so the plan is to pick
+**one family + one plane** (the direction the slices are cut). Some protocol names start with **q**
+(e.g. `qpd_tse_fs_tra`) — a slightly different, *quantitative* version of the same sequence; we can
+include or exclude it.
+""")
+    t = inv[inv.variant == "raw"].assign(Type=lambda d: d.family + np.where(d.quant, " (q-variant)", ""))
+    st.dataframe(pd.crosstab([t.split, t.Type], t.Plane), width="stretch")
+    st.caption("PD-FS transverse is the recommended pick: largest group and the plane the paper's U-Net "
+               "benchmark reports (PSNR 28.47 dB / SSIM 0.927). Browse examples in *Pair explorer*.")
+
+    # ---------------------------------------------------------------- 3. shape mismatch
+    st.subheader("3 · Problem: pairs whose two scans have different sizes")
+    mm = inv[~inv.same_shape].copy()
+
+    def dims(s):
+        return tuple(int(v) for v in s.split("x"))
+    a, c = mm.shape_art.map(dims), mm.shape_clean.map(dims)
+    mm["What differs"] = ["number of slices" if x[2] != y[2] else
+                          "width & height swapped" if x[:2] == y[:2][::-1] else "width / height"
+                          for x, y in zip(a, c)]
+    st.markdown(f"""
+In **{len(mm)} pairs** the motion scan X and the rescan Y do not have the same size — for example
+X is 640×640 pixels with 12 slices but Y has 23 slices, or X is 320×280 and Y is 280×320.
+This happens when the radiographer **changed the scan settings for the rescan** (more slices, thicker
+slices, a different field of view).
+
+**Why it is a problem:** the network learns "this pixel of X should become this pixel of Y". If the two
+grids differ, pixel (i, j) points at different tissue in X and Y, and the network would learn nonsense.
+
+I checked the "width & height swapped" cases: even after flipping, they do **not** line up
+(similarity 0.0–0.5, where a good pair scores ≈ 0.97) — the coverage itself changed.
+**Recommendation: drop all of them.** In PD-FS transverse this costs
+{int(((mm.split == 'train') & (mm.family == 'PD-FS') & (mm.plane == 'transection') & ~mm.quant).sum())}
+training pairs.
+""")
+    st.dataframe(pd.crosstab([mm.split, mm["What differs"]], mm.Plane), width="stretch")
+    pick = st.selectbox("Look at a mismatched pair", mm.index,
+                        format_func=lambda i: f"{mm.at[i, 'csv_key']}  ·  {mm.at[i, 'shape_art']} vs "
+                                              f"{mm.at[i, 'shape_clean']}  ·  {mm.at[i, 'What differs']}")
+    r = mm.loc[pick]
+    X, zx, _, _ = load_vol(str(ROOT / r.path_art))
+    Y, zy, _, _ = load_vol(str(ROOT / r.path_clean))
+    show_mismatch(X, Y, zx, zy, r)
+
+    # ---------------------------------------------------------------- 4. unpaired
+    st.subheader("4 · Files without a partner")
+    um = pd.read_csv(ROOT / "data" / "inventory_unmatched.csv")
+    st.markdown(f"""
+**{len(um)} files** have only one half of their pair (only the motion scan, or only the rescan). They
+can't be used for training or testing and are simply skipped — that is why we have 1,339 training pairs
+instead of the 1,341 listed in the authors' spreadsheet, and 101 test pairs instead of 103.
+Nothing to decide here.
+""")
+    st.dataframe(um.rename(columns={"kind": "which half exists"}), width="stretch", hide_index=True)
+
+    # ---------------------------------------------------------------- 5. raw vs processed
+    st.subheader("5 · Raw vs processed test files")
+    st.markdown("""
+For the **test** cohort only, the authors also published a **processed** copy of every pair:
+
+1. **N4 bias correction** — removes the slow brightness shading across the image caused by the coil.
+2. **Normalisation** — rescales intensities to 0…1 (raw files go 0…~2000).
+3. **Registration (SyN)** — warps the rescan Y so that it lines up with X as well as possible.
+
+**The catch:** the *training* files exist only in **raw** form. If we test on processed files, the model
+sees differently-prepared data at test time than at training time — like studying from photocopies and
+being examined on colour prints. **Recommendation: use raw everywhere**, apply our own simple
+normalisation (divide by the 99.5th-percentile brightness), and keep the processed files only as a
+side check.
+""")
+    tp = inv[inv.split == "test"]
+    keys = sorted(set(tp[tp.variant == "raw"].csv_key) & set(tp[tp.variant == "processed"].csv_key))
+    k = st.selectbox("Test pair", keys, index=keys.index(next((x for x in keys if "transection" in x), keys[0])))
+    rr, rp = (tp[(tp.csv_key == k) & (tp.variant == v)].iloc[0] for v in ["raw", "processed"])
+    fig, axs = fig_row(4, 3.4)
+    for ax, (row, col, lab) in zip(axs, [(rr, "path_art", "raw X"), (rr, "path_clean", "raw Y"),
+                                         (rp, "path_art", "processed X"), (rp, "path_clean", "processed Y")]):
+        V, _, _, _ = load_vol(str(ROOT / row[col]))
+        show(ax, mid_slice(V), f"{lab}  (max {V.max():.3g})", vmin=0, vmax=1)
+    st.pyplot(fig, clear_figure=True)
+    st.caption("Images are rescaled for display; the titles show the true maximum value of each file.")
+
+    # ---------------------------------------------------------------- 6. decide
+    st.subheader("6 · Your decisions")
+    st.markdown("Pick the options below — the counts update live. Press **Save** when you're happy; I'll "
+                "read the saved file (`data/phase1_decisions.json`) and build the next step from it.")
+    saved = {}
+    if DECISIONS_PATH.exists():
+        try:
+            saved = json.loads(DECISIONS_PATH.read_text())
+            st.success(f"Saved choices on file: {saved}")
+        except Exception:
+            saved = {}
+    planes = list(PLANE_LABEL)
+    fams = sorted(inv.family.unique())
+    c1, c2, c3 = st.columns(3)
+    plane = c1.selectbox("Plane", planes, index=planes.index(saved.get("plane", "transection")),
+                         format_func=PLANE_LABEL.get)
+    fam = c2.selectbox("Scan family", fams, index=fams.index(saved.get("family", "PD-FS")))
+    q = c3.radio("q-variant", ["exclude", "include"], index=["exclude", "include"].index(saved.get("q_variant", "include")))
+    c1, c2 = st.columns(2)
+    var = c1.radio("Data version", ["raw", "processed"], index=["raw", "processed"].index(saved.get("variant", "raw")),
+                   help="Training data only exists raw; 'processed' would only change the test set.")
+    shapes = c2.radio("Mismatched-size pairs", ["drop", "keep"], index=["drop", "keep"].index(saved.get("mismatched", "drop")))
+
+    sel = inv[(inv.plane == plane) & (inv.family == fam)]
+    if q == "exclude":
+        sel = sel[~sel.quant]
+    if shapes == "drop":
+        sel = sel[sel.same_shape]
+    s_tr = sel[sel.split == "train"]
+    s_te = sel[(sel.split == "test") & (sel.variant == var)]
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Training pairs", len(s_tr))
+    c2.metric("Training patients", s_tr.patient.nunique())
+    c3.metric("≈ train / val pairs", f"{round(len(s_tr) * .85)} / {round(len(s_tr) * .15)}")
+    c4.metric("Test pairs", len(s_te))
+    st.caption(f"≈ {int(s_tr.shape_art.str.split('x').str[2].astype(int).sum()) if len(s_tr) else 0} "
+               "training 2-D slices before dropping empty ones.")
+    if shapes == "keep":
+        st.warning("Kept mismatched pairs will have to be resampled onto a common grid — extra work and "
+                   "they still won't line up well.")
+    if st.button("Save my choices", type="primary"):
+        DECISIONS_PATH.write_text(json.dumps(dict(plane=plane, family=fam, q_variant=q, variant=var,
+                                                  mismatched=shapes, train_pairs=len(s_tr),
+                                                  test_pairs=len(s_te)), indent=2))
+        st.success("Saved. Tell Claude you're done.")
+
+
 def page_glossary():
     st.header("Glossary — every technical term in this project")
     q = st.text_input("Search", "")
@@ -544,7 +836,7 @@ def page_glossary():
                 st.markdown(desc)
 
 
-PAGES = {"Overview": page_overview, "Pair explorer": page_pairs, "Frequency view": page_frequency,
+PAGES = {"Overview": page_overview, "Findings & decisions": page_findings, "Pair explorer": page_pairs, "All slices": page_all_slices, "Frequency view": page_frequency,
          "Gradients / multi-scale / directional": page_multiscale, "Glossary": page_glossary}
 st.sidebar.title("KMAR-50K Viewer")
 choice = st.sidebar.radio("Page", list(PAGES))

@@ -1,0 +1,6 @@
+# Smoke test only: short real-settings run (augmentation on, separate val pairs) incl. a resume check.
+out_dir: runs/smoke
+model: {inputs: [G, H, D], residual: true}
+data: {train: runs/smoke/data/train.npz, val: runs/smoke/data/val.npz}
+train: {iters: 400, val_every: 200, log_every: 50, stats_batches: 10}
+wandb: {group: smoke, tags: [smoke]}
