@@ -1,0 +1,9 @@
+# Phase 5 ablations/controls under setup B (2026-11-25): residual, sag/cor PD-FS added to training,
+# regularisation, 10k iters — identical to m2_reg3p_s0 / m3_reg3p_s0 except the input stem. Pick with --set:
+#   abl_G_3p   model.inputs=[G]      abl_H_3p  model.inputs=[H]      abl_D_3p  model.inputs=[D]
+#   abl_GH_3p  model.inputs=[G,H]    abl_GD_3p model.inputs=[G,D]    abl_HD_3p model.inputs=[H,D]
+#   ctrl_random_3p     model.inputs=[R]                      (X + 15 fixed random filters)
+#   ctrl_learnstem_3p  model.inputs=[] model.learn_stem=15   (X + 15 learnable filters)
+model: {inputs: [G], residual: true}
+data: {train: data/processed/train_3plane.npz}
+train: {iters: 10000, val_every: 1000, weight_decay: 0.05, aug_zoom: 0.1, aug_intensity: 0.2}

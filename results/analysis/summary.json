@@ -1,0 +1,120 @@
+{
+  "n_slices": 6469,
+  "n_pairs": 264,
+  "n_patients": 261,
+  "severity_nrmse": {
+    "median": 0.12948353588581085,
+    "p10": 0.07886636257171631,
+    "p90": 0.2150367945432663
+  },
+  "reproducible_features": [
+    "wavelet energy, level 1 diagonal detail",
+    "wavelet energy, level 1 horizontal detail",
+    "wavelet energy, level 1 vertical detail",
+    "spectrum energy, high frequencies",
+    "wavelet energy, level 2 diagonal detail",
+    "pyramid energy, finest band",
+    "Gabor narrow 0\u00b0",
+    "wavelet energy, level 2 vertical detail",
+    "Gabor narrow 157.5\u00b0",
+    "Gabor narrow 22.5\u00b0",
+    "wavelet energy, level 2 horizontal detail",
+    "Gabor narrow 135\u00b0",
+    "Gabor narrow 90\u00b0",
+    "Gabor narrow 112.5\u00b0",
+    "Gabor narrow 45\u00b0",
+    "edge strength (mean Sobel magnitude)",
+    "total variation",
+    "Gabor narrow 67.5\u00b0",
+    "wavelet energy, level 3 diagonal detail",
+    "pyramid energy, medium band",
+    "wavelet energy, level 3 vertical detail",
+    "spectrum energy, mid frequencies",
+    "wavelet energy, level 3 horizontal detail",
+    "Gabor wide 0\u00b0",
+    "Gabor wide 157.5\u00b0",
+    "Gabor wide 22.5\u00b0",
+    "Gabor wide 135\u00b0",
+    "pyramid energy, low-pass band",
+    "Gabor wide 90\u00b0",
+    "Gabor wide 45\u00b0",
+    "Gabor wide 112.5\u00b0",
+    "pyramid energy, coarse band",
+    "Gabor wide 67.5\u00b0",
+    "spectrum energy, low frequencies"
+  ],
+  "ghost_direction_NOTE": "leak-based per-scan direction is NOT reliable: confounded by a horizontal dotted-line artifact, other leg / tissue at the frame edge, and full-width ghost bands (checked in 5_ghost_examples.png). Do not use the counts below as a finding.",
+  "ghost_direction_counts": {
+    "left-right": 231,
+    "unclear": 28,
+    "up-down": 5
+  },
+  "ghost_direction_vs_matrix_shape": {
+    "left-right": {
+      "narrower left-right": 128,
+      "narrower up-down": 0,
+      "square": 103
+    },
+    "unclear": {
+      "narrower left-right": 16,
+      "narrower up-down": 5,
+      "square": 7
+    },
+    "up-down": {
+      "narrower left-right": 2,
+      "narrower up-down": 3,
+      "square": 0
+    }
+  },
+  "ghost_direction_vs_protocol_suffix": {
+    "left-right": {
+      "L": 19,
+      "R": 28,
+      "none": 184
+    },
+    "unclear": {
+      "L": 0,
+      "R": 0,
+      "none": 28
+    },
+    "up-down": {
+      "L": 0,
+      "R": 0,
+      "none": 5
+    }
+  },
+  "ghost_direction_vs_scanner": {
+    "left-right": {
+      "Aera": 183,
+      "MAGNETOM Vida": 47,
+      "Verio": 1
+    },
+    "unclear": {
+      "Aera": 23,
+      "MAGNETOM Vida": 0,
+      "Verio": 5
+    },
+    "up-down": {
+      "Aera": 3,
+      "MAGNETOM Vida": 0,
+      "Verio": 2
+    }
+  },
+  "ghost_direction_vs_severity": {
+    "left-right": {
+      "mild": 73,
+      "moderate": 80,
+      "severe": 78
+    },
+    "unclear": {
+      "mild": 14,
+      "moderate": 7,
+      "severe": 7
+    },
+    "up-down": {
+      "mild": 1,
+      "moderate": 1,
+      "severe": 3
+    }
+  }
+}

@@ -1,0 +1,4 @@
+# M2 + regularisation test (2026-11-25): stronger weight decay, zoom + brightness augmentation,
+# short budget (M1/M2 at 60k iters peaked at 4k and then overfit). Transverse data only.
+model: {inputs: [], residual: true}
+train: {iters: 10000, val_every: 1000, weight_decay: 0.05, aug_zoom: 0.1, aug_intensity: 0.2}

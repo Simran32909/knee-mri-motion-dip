@@ -97,6 +97,30 @@ def pair_slices(path_art, path_clean, spacing_mm=0.7, size=256, min_fg=0.05, ali
                              shift_px=[round(float(v), 2) for v in sh])
 
 
+def knee_mask(y, rel=0.15, min_abs=0.04, sigma=2.0, close=5):
+    """Whole-knee mask for one preprocessed clean slice Y (256², [0, 1]) — replaces the Otsu mask for
+    evaluation (Phase 6). The Otsu mask (y > volume threshold) misses dark tissue when bright fluid raises the
+    threshold, and a fixed low threshold fails on scans whose field of view is lit.
+      1. smooth Y (Gaussian, sigma px) so noise does not break the outline;
+      2. background level bg = median brightness in a 15-px band just inside the field of view (zero padding
+         excluded), so lit backgrounds are handled;
+      3. threshold t = bg + max(min_abs, rel * (99th pct - bg));
+      4. close gaps, fill holes (dark tissue inside the outline counts as knee), keep the largest region,
+         small opening to drop thin bridges.
+    Parameters chosen by eye on train/val slices (2026-11-25)."""
+    s = ndi.gaussian_filter(y.astype(np.float32), sigma)
+    fov = ndi.binary_fill_holes(y > 0)
+    band = fov & ~ndi.binary_erosion(fov, iterations=15)
+    bg = float(np.median(s[band])) if band.sum() > 100 else 0.0
+    top = float(np.percentile(s[fov], 99)) if fov.any() else 1.0
+    m = s > bg + max(min_abs, rel * (top - bg))
+    m = ndi.binary_fill_holes(ndi.binary_closing(m, iterations=close, border_value=0))
+    lab, n = ndi.label(m)
+    if n > 1:
+        m = lab == 1 + int(np.argmax(ndi.sum(m, lab, range(1, n + 1))))
+    return ndi.binary_opening(m, iterations=2)
+
+
 def save_split(path, items):
     """items: list of (pair_id, x, y, fg, k) as returned by pair_slices."""
     np.savez(path,
@@ -108,16 +132,29 @@ def save_split(path, items):
 
 
 # ----------------------------------------------------------------------------- dataset
+def patient_of(pair):
+    """Pair id <patient>_<plane>_<series> -> patient id."""
+    return str(pair).split("_transection")[0].split("_sagittal")[0].split("_coronal")[0]
+
+
 class SliceSet:
     """Whole split held on the GPU (≈10k slices × 256² × fp16 × 2 ≈ 2.6 GB) — no DataLoader needed."""
 
-    def __init__(self, path, device):
+    def __init__(self, path, device, frac=1.0, subset_seed=0):
         d = np.load(path, allow_pickle=False)
-        self.x = torch.from_numpy(d["x"]).to(device)
-        self.y = torch.from_numpy(d["y"]).to(device)
-        self.fg = torch.from_numpy(d["fg"]).to(device)
-        self.pair = d["pair"]
-        self.k = d["k"]
+        keep = slice(None)
+        self.patients = None
+        if frac < 1.0:  # patient-level subset; nested across fractions (same shuffled order, longer prefix)
+            pats = np.array([patient_of(p) for p in d["pair"]])
+            uniq = np.array(sorted(set(pats)))
+            order = np.random.RandomState(subset_seed).permutation(len(uniq))
+            self.patients = sorted(uniq[order[:int(np.ceil(frac * len(uniq)))]].tolist())
+            keep = np.isin(pats, self.patients)
+        self.x = torch.from_numpy(d["x"][keep]).to(device)
+        self.y = torch.from_numpy(d["y"][keep]).to(device)
+        self.fg = torch.from_numpy(d["fg"][keep]).to(device)
+        self.pair = d["pair"][keep]
+        self.k = d["k"][keep]
         self.n = len(self.x)
 
     def get(self, idx):
@@ -125,15 +162,22 @@ class SliceSet:
                 self.fg[idx].unsqueeze(1))
 
 
-def augment(x, y, fg, gen, max_deg=5.0):
+def augment(x, y, fg, gen, max_deg=5.0, zoom=0.0, intensity=0.0):
     """Horizontal flip (p=0.5) + rotation in ±max_deg, identical for x, y, fg.
+    Optional (regularisation, default off): zoom by a factor in [1-zoom, 1+zoom] and brightness scaling by a
+    factor in [1-intensity, 1+intensity], both identical for x and y.
     NO vertical flips / 90° rotations: they would scramble the phase-encode (ghosting) direction."""
     b, dev = x.shape[0], x.device
     flip = torch.where(torch.rand(b, generator=gen, device=dev) < 0.5, -1.0, 1.0)
     a = (torch.rand(b, generator=gen, device=dev) * 2 - 1) * np.deg2rad(max_deg)
-    c, s = torch.cos(a), torch.sin(a)
+    z = 1 + (torch.rand(b, generator=gen, device=dev) * 2 - 1) * zoom if zoom else 1.0  # >1 = zoom out
+    c, s = torch.cos(a) * z, torch.sin(a) * z
     theta = torch.stack([torch.stack([c * flip, -s, torch.zeros_like(a)], 1),
                          torch.stack([s * flip, c, torch.zeros_like(a)], 1)], 1)
     grid = F.affine_grid(theta, list(x.shape), align_corners=False)
     warp = lambda t: F.grid_sample(t, grid, mode="bilinear", padding_mode="zeros", align_corners=False)
-    return warp(x), warp(y), warp(fg.float()) > 0.5
+    x, y, fg = warp(x), warp(y), warp(fg.float()) > 0.5
+    if intensity:
+        k = (1 + (torch.rand(b, 1, 1, 1, generator=gen, device=dev) * 2 - 1) * intensity)
+        x, y = x * k, y * k
+    return x, y, fg

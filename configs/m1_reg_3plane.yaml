@@ -1,0 +1,5 @@
+# M1 under test-B setup (2026-11-25): direct output (no residual), sag/cor PD-FS added to training,
+# regularisation, 10k iters. Comparable to m2_reg3p_s0 / m3_reg3p_s0.
+model: {inputs: [], residual: false}
+data: {train: data/processed/train_3plane.npz}
+train: {iters: 10000, val_every: 1000, weight_decay: 0.05, aug_zoom: 0.1, aug_intensity: 0.2}

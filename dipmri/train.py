@@ -21,10 +21,11 @@ from .models import Restorer, n_params
 
 DEFAULTS = dict(
     name=None, out_dir="runs", seed=0,
-    data=dict(train="data/processed/train.npz", val="data/processed/val.npz"),
+    # train_frac < 1: keep that fraction of training PATIENTS (nested across fractions, subset_seed).
+    data=dict(train="data/processed/train.npz", val="data/processed/val.npz", train_frac=1.0, subset_seed=0),
     model=dict(inputs=[], residual=True, learn_stem=0, base=32, levels=4, features={}),
     train=dict(iters=60000, batch=16, lr=2e-4, weight_decay=1e-4, warmup=500, ssim_w=0.2, grad_clip=1.0,
-               augment=True, max_rot_deg=5.0, bf16=True, log_every=100, val_every=2000, val_batch=64,
+               augment=True, max_rot_deg=5.0, aug_zoom=0.0, aug_intensity=0.0, bf16=True, log_every=100, val_every=2000, val_batch=64,
                stats_batches=50, resume=True, n_val_images=4),
     # Weights & Biases. Test metrics are NOT logged here: scripts/40_evaluate.py resumes the same wandb run
     # (id saved in runs/<name>/wandb_id.txt) and logs test/* once, at final evaluation.
@@ -82,13 +83,19 @@ def data_stats(ds, prefix):
     """Plain numbers describing a split (logged to wandb summary and summary.json)."""
     pairs = np.asarray(ds.pair)
     pats = {p.split("_transection")[0].split("_sagittal")[0].split("_coronal")[0] for p in pairs}
-    x, y, fg = ds.x.float(), ds.y.float(), ds.fg
+    # chunked: a full float32 copy of a 15k-slice split is ~4 GB per array (OOM on a shared GPU)
+    sx = sy = sf = 0.0
+    P, S = [], []
+    for i in range(0, ds.n, 256):
+        x, y = ds.x[i:i + 256].float().unsqueeze(1), ds.y[i:i + 256].float().unsqueeze(1)
+        sx += x.sum().item(); sy += y.sum().item(); sf += ds.fg[i:i + 256].float().sum().item()
+        P.append(psnr(x, y)); S.append(torch.cat([ssim(x[j:j + 64], y[j:j + 64]) for j in range(0, len(x), 64)]))
+    npx = ds.x.numel()
     return {f"{prefix}/slices": ds.n, f"{prefix}/pairs": len(set(pairs)), f"{prefix}/patients": len(pats),
-            f"{prefix}/slice_size": list(ds.x.shape[-2:]), f"{prefix}/tissue_fraction": fg.float().mean().item(),
-            f"{prefix}/mean_X": x.mean().item(), f"{prefix}/mean_Y": y.mean().item(),
-            f"{prefix}/input_psnr_X_vs_Y": psnr(x.unsqueeze(1), y.unsqueeze(1)).mean().item(),
-            f"{prefix}/input_ssim_X_vs_Y": torch.cat([ssim(x[i:i + 64].unsqueeze(1), y[i:i + 64].unsqueeze(1))
-                                                     for i in range(0, ds.n, 64)]).mean().item()}
+            f"{prefix}/slice_size": list(ds.x.shape[-2:]), f"{prefix}/tissue_fraction": sf / npx,
+            f"{prefix}/mean_X": sx / npx, f"{prefix}/mean_Y": sy / npx,
+            f"{prefix}/input_psnr_X_vs_Y": torch.cat(P).mean().item(),
+            f"{prefix}/input_ssim_X_vs_Y": torch.cat(S).mean().item()}
 
 
 def init_wandb(cfg, out, info):
@@ -133,7 +140,10 @@ def train(cfg, device="cuda", verbose=True):
     torch.manual_seed(cfg["seed"]); np.random.seed(cfg["seed"])
     torch.backends.cuda.matmul.allow_tf32 = True; torch.backends.cudnn.allow_tf32 = True
 
-    tr = SliceSet(ROOT / cfg["data"]["train"], device)
+    dc = cfg["data"]
+    tr = SliceSet(ROOT / dc["train"], device, dc["train_frac"], dc["subset_seed"])
+    if tr.patients is not None:
+        (out / "train_patients.txt").write_text("\n".join(tr.patients) + "\n")
     va = SliceSet(ROOT / cfg["data"]["val"], device)
     model = Restorer(**cfg["model"]).to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=t["lr"], weight_decay=t["weight_decay"])
@@ -157,7 +167,8 @@ def train(cfg, device="cuda", verbose=True):
             model.feats.fit_stats(batches)
 
     info = dict(name=cfg["name"], seed=cfg["seed"], git=git_hash(), params=n_params(model),
-                n_train=tr.n, n_val=va.n, epochs=t["iters"] * t["batch"] / tr.n,
+                n_train=tr.n, n_val=va.n, train_patients=len(tr.patients) if tr.patients is not None else None,
+epochs=t["iters"] * t["batch"] / tr.n,
                 input_channels=1 + (model.feats.n_channels if model.feats else 0) + cfg["model"]["learn_stem"],
                 loss=f"L1 + {t['ssim_w']}*(1-SSIM)", selection_metric="val PSNR (full image, data range 1)",
                 **data_stats(tr, "data_train"), **data_stats(va, "data_val"))
@@ -179,7 +190,7 @@ def train(cfg, device="cuda", verbose=True):
         idx = torch.randint(tr.n, (t["batch"],), device=device, generator=gen)
         x, y, fg = tr.get(idx)
         if t["augment"]:
-            x, y, fg = augment(x, y, fg, gen, t["max_rot_deg"])
+            x, y, fg = augment(x, y, fg, gen, t["max_rot_deg"], t["aug_zoom"], t["aug_intensity"])
         with torch.autocast("cuda", dtype=torch.bfloat16, enabled=t["bf16"]):
             pred = model(x)
         pred = pred.float()

@@ -1,0 +1,118 @@
+[
+  {
+    "method": "identity",
+    "label": "do nothing (input)",
+    "setting": "-",
+    "params": {},
+    "psnr": 29.96858709076651,
+    "psnr_fg": 24.996302174408765,
+    "ssim": 0.8629850593533365,
+    "gain_db": 0.0,
+    "n_slices": 1199,
+    "slices_improved": 0.0
+  },
+  {
+    "method": "gaussian",
+    "label": "Gaussian blur",
+    "setting": "sigma=0.6",
+    "params": {
+      "sigma": 0.6
+    },
+    "psnr": 30.891621605773985,
+    "psnr_fg": 25.988179080291744,
+    "ssim": 0.892305160326,
+    "gain_db": 0.9230345150074761,
+    "n_slices": 1199,
+    "slices_improved": 0.9724770642201835
+  },
+  {
+    "method": "median",
+    "label": "median filter",
+    "setting": "k=3",
+    "params": {
+      "k": 3
+    },
+    "psnr": 30.499486715272326,
+    "psnr_fg": 25.49994982571924,
+    "ssim": 0.8920372628251063,
+    "gain_db": 0.5308996245058175,
+    "n_slices": 1199,
+    "slices_improved": 0.9040867389491243
+  },
+  {
+    "method": "wiener",
+    "label": "Wiener filter",
+    "setting": "win=3, noise=0.01",
+    "params": {
+      "win": 3,
+      "noise": 0.01
+    },
+    "psnr": 30.749637854958355,
+    "psnr_fg": 25.814995454509532,
+    "ssim": 0.8965654496655363,
+    "gain_db": 0.7810507641918463,
+    "n_slices": 1199,
+    "slices_improved": 0.9299416180150125
+  },
+  {
+    "method": "butterworth",
+    "label": "Butterworth low-pass",
+    "setting": "cutoff=0.6, order=1",
+    "params": {
+      "cutoff": 0.6,
+      "order": 1
+    },
+    "psnr": 30.89123281932956,
+    "psnr_fg": 26.018769219091492,
+    "ssim": 0.8938751751652031,
+    "gain_db": 0.9226457285630509,
+    "n_slices": 1199,
+    "slices_improved": 0.9616346955796498
+  },
+  {
+    "method": "directional",
+    "label": "one-axis low-pass",
+    "setting": "axis=auto, cutoff=0.6, order=1",
+    "params": {
+      "axis": "auto",
+      "cutoff": 0.6,
+      "order": 1
+    },
+    "psnr": 30.655317934308712,
+    "psnr_fg": 25.740501040226864,
+    "ssim": 0.8834292530816457,
+    "gain_db": 0.6867308435422039,
+    "n_slices": 1199,
+    "slices_improved": 0.9783152627189324
+  },
+  {
+    "method": "wavelet",
+    "label": "wavelet denoising",
+    "setting": "method=VisuShrink, wavelet=db2, sigma=None",
+    "params": {
+      "method": "VisuShrink",
+      "wavelet": "db2",
+      "sigma": null
+    },
+    "psnr": 30.58232133926958,
+    "psnr_fg": 25.569178029160085,
+    "ssim": 0.895330198432211,
+    "gain_db": 0.6137342485030715,
+    "n_slices": 1199,
+    "slices_improved": 0.9749791492910759
+  },
+  {
+    "method": "nlm",
+    "label": "non-local means",
+    "setting": "h=8.0",
+    "params": {
+      "h": 8.0
+    },
+    "psnr": 30.60151950298983,
+    "psnr_fg": 25.530493177954142,
+    "ssim": 0.8968610806973369,
+    "gain_db": 0.6329324122233224,
+    "n_slices": 1199,
+    "slices_improved": 0.9557964970809008
+  }
+]

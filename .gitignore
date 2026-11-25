@@ -238,3 +238,6 @@ __pycache__/
 # local-only notes (not on GitHub)
 PLAN.md
 CLAUDE.md
+
+# local wandb run folders
+wandb/
