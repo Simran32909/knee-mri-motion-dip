@@ -1,0 +1,21 @@
+{
+  "val": {
+    "slices": 1199,
+    "old_mean_cover": 0.25009892124051947,
+    "new_mean_cover": 0.3106986611360704,
+    "slices_new_below_5pct": 0,
+    "old_pixels_inside_new": 0.9999197544863831
+  },
+  "test": {
+    "pairs": 45,
+    "old_slices": 1120,
+    "new_slices": 1149,
+    "added": 29,
+    "removed": 0,
+    "pairs_changed": 2,
+    "old_mean_cover": 0.21454149583197346,
+    "new_mean_cover": 0.30294912685198405,
+    "old_pixels_inside_new": 0.998622050168491,
+    "reextracted_identical": true
+  }
+}
