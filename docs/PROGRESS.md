@@ -2,7 +2,7 @@
 
 *Simran Singh Sandral, Aashish Anand. DIP course project, IIIT-H. Status as of 26 Nov 2026 (deadline 1 Dec).*
 
-This document records what has been done so far, why, and what came out of it, with the figures that back each step. **Every number below is on the validation set.** The test set has not been touched; it is kept for the final evaluation (Phase 6).
+This document records what has been done, why, and what came out of it, with the figures that back each step. **Sections 2–10 use the validation set only.** The test set was used once, at the end, for the final evaluation (Section 11); nothing was tuned on it.
 
 ---
 
@@ -18,7 +18,7 @@ This document records what has been done so far, why, and what came out of it, w
 8. [Phase 5b: does M3 help when data is scarce?](#8-phase-5b-small-data-test)
 9. [Why does everything stop at ~31.3 dB?](#9-why-does-everything-stop-at-313-db)
 10. [Knee-mask fix](#10-knee-mask-fix)
-11. [What is left (Phase 6)](#11-what-is-left-phase-6)
+11. [Phase 6: final evaluation on the test set](#11-phase-6-final-evaluation-on-the-test-set)
 12. [How to reproduce](#12-how-to-reproduce)
 
 ---
@@ -27,15 +27,17 @@ This document records what has been done so far, why, and what came out of it, w
 
 **Question (from the proposal).** Do hand-made image-processing representations help a small residual network remove *real* motion artifacts from knee MRI? The representations are edges (G), frequency bands (H) and directional stripe detectors (D). The comparison is against classical filters and against the same network without these inputs.
 
-**Answer so far (validation only):**
+**Answer (validation, confirmed on the held-out test set):**
 
-| | val PSNR (dB) | Reading |
-|---|---|---|
-| Input, no correction | 29.97 | starting point |
-| Best classical filter (Gaussian blur σ 0.6) | 30.89 | +0.92 dB |
-| M1, plain U-Net | 31.24 | +1.27 dB |
-| M2, residual U-Net | **31.30** | +1.33 dB |
-| M3, residual U-Net + 15 DIP hints | 31.30 | same as M2 |
+| | val PSNR (dB) | **test PSNR (dB)** | test gain over input |
+|---|---|---|---|
+| Input, no correction | 29.97 | 28.15 | — |
+| Best classical filter (Gaussian blur σ 0.6) | 30.89 | 28.89 | +0.74 |
+| M1, plain U-Net | 31.24 | 29.13 | +0.99 |
+| M2, residual U-Net | **31.30** | **29.25** | **+1.11** |
+| M3, residual U-Net + 15 DIP hints | 31.30 | 29.22 | +1.07 |
+
+*Test = 44 patients, 1,149 slices, mean over patients. Test scores are lower than val because the test cohort has more severe motion: 56% of its slices fall in the "severe" third as defined on val.*
 
 ![All methods on validation](figures/method_comparison.png)
 
@@ -274,15 +276,72 @@ Script `scripts/08_knee_mask.py` adds the new mask to val (same slices) and re-s
 
 ---
 
-## 11. What is left (Phase 6)
+## 11. Phase 6: final evaluation on the test set
 
-- [x] Knee-mask fix (done, reviewed 26 Nov).
-- [ ] `scripts/40_evaluate.py`: a **single** run on test for the input, the best classical filters, M1, M2, M3 and the ablations.
-  - Metrics: PSNR, SSIM, MAE, NRMSE, HFEN, GMSD, edge F1, frequency-band errors and reference-free scores.
-  - Report both the full test set and the pairs that pass the quality cutoff.
-- [ ] Statistics on test patients: Wilcoxon tests (M3 vs M2, M3 vs best classical) and bootstrap 95% confidence intervals.
-- [ ] Results by severity, and a fixed qualitative panel of ~8 test slices with zoomed cartilage and meniscus edges.
-- [ ] Report: same question and structure as the proposal, with the honest answer. On this real paired data the hints do not help; the networks' gain over filters is mostly background cleanup, and there is an apparent ceiling, likely from X/Y anatomy mismatch.
+**What was done (26 Nov).** `scripts/40_evaluate.py` scored every method **once** on the test set: the authors' held-out 2023 cohort, 45 pairs, 44 patients, 1,149 slices, with the new knee mask.
+- **Methods (31):** the input, the 7 classical filters at their val-chosen settings, M1/M2/M3, the 6 ablations and 2 controls, and the 12 small-data runs.
+- **Nothing was chosen on test.** Filter settings and network checkpoints were picked on val. The severity thirds use val's cut points. The 8 example slices were picked by a fixed rule (8 patients spread from mildest to most severe input) before any output was looked at.
+- **How numbers are averaged:** each patient's slices are averaged first, then the patients. Slices of one patient are not independent, so patients are the unit for the confidence intervals (bootstrap, 95%) and the paired Wilcoxon tests.
+- The whole pipeline was first dry-run on 120 val slices; it reproduced the earlier val numbers exactly.
+
+### Main result
+
+![Test: gain over input with 95% CI](../results/test/methods_ci.png)
+
+| Test, 44 patients | PSNR | knee PSNR | background PSNR | SSIM | edge F1 | air ghosting % | sharpness vs Y |
+|---|---|---|---|---|---|---|---|
+| Input | 28.15 | 23.45 | 40.07 | 0.815 | 0.787 | 5.30 | 1.72 |
+| Gaussian blur σ0.6 | 28.89 | 24.13 | 41.54 | 0.846 | 0.787 | 5.30 | 0.51 |
+| M1 | 29.13 | 24.25 | 44.78 | 0.873 | 0.792 | 4.51 | 0.57 |
+| **M2** | **29.25** | **24.37** | 44.77 | **0.874** | **0.794** | 4.53 | 0.64 |
+| M3 | 29.22 | 24.34 | 44.72 | 0.873 | 0.793 | 4.51 | 0.62 |
+
+All metrics, with confidence intervals: `results/test/table_all.csv`; only the 34 pairs that pass the alignment cutoff: `table_cutoff.csv`.
+
+**1. The val findings hold on test.**
+- Networks beat the best classical filter. M2 − blur = **+0.36 dB** (95% CI 0.23 to 0.50), better for 82% of patients. SSIM, edge F1, HFEN and ghosting are all better too (p < 0.001).
+- Most of that gain is again in the **background**: +3.2 dB over the blur there, against only +0.24 dB inside the knee.
+- The blur removes **no** ghosting (air ghosting 5.30% → 5.30%). The networks bring it down to 4.5%.
+- Inside the knee, the networks are about as smooth as the blur (sharpness 0.57–0.64 of the clean scan).
+
+**2. M3 does not beat M2. On test it is very slightly worse.**
+- M3 − M2 = **−0.035 dB** PSNR (CI −0.067 to −0.010, p = 0.01), with M3 better for only 32% of patients. Knee PSNR, SSIM, GMSD and edge F1 lean the same way.
+- The difference is about a tenth of the +0.1 dB we had set in advance as a meaningful gain, and it points the wrong way. **The hints neither help nor meaningfully hurt.**
+- Restricting to the 34 well-aligned pairs gives the same picture (M3 − M2 = −0.044 dB).
+
+**3. Ablations, controls and small data on test** (`table_all.csv`):
+- Every hint combination, and both controls, land between 29.16 and 29.24 dB. None is above M2.
+- The two edges-without-frequency-bands runs (G only 29.16, G+D 29.16) are again the lowest, as on val.
+- Small-data M3 − M2 per seed: 10% data +0.005 / −0.089 / +0.012 dB, 25% data −0.032 / −0.082 / +0.006 dB. The pre-set rule (≥ +0.1 dB and ahead in all 3 seeds) is **not met** on test either.
+
+**4. By motion severity** (val cut points; test has 224 mild / 279 moderate / 646 severe slices):
+
+| PSNR | mild | moderate | severe |
+|---|---|---|---|
+| Input | 33.24 | 30.85 | 26.27 |
+| Blur | 33.96 | 31.78 | 27.09 |
+| M2 | 34.46 | 32.22 | 27.41 |
+| M3 | 34.46 | 32.17 | 27.36 |
+
+The networks' lead over the blur is about the same at every level (+0.3 to +0.5 dB). M3 = M2 for mild slices and is 0.05 dB lower for moderate and severe ones.
+
+### Example slices
+
+Rows go from mild (top) to severe (bottom); the number above each image is that slice's PSNR.
+
+![Test panel](../results/test/panel_full.png)
+
+- On rows 2–3 you can see the networks remove the horizontal ghost bands in the air, which the blur leaves in place.
+- **Bottom row (2023_80):** this is not a motion problem. X and Y show **different anatomy**: Y's leg is smaller and at a different height. The pair's alignment score is 0.26, so it fails the cutoff. No method can do anything with it (all about 13.8 dB). It is a clear, visible example of the X/Y mismatch suspected in Section 9.
+
+Zoomed views of the knee centre: `results/test/panel_zoom.png`. Error maps |prediction − Y|: `results/test/panel_error.png`.
+
+### On the paper's benchmark
+The KMAR-50K paper reports U-Net 28.47 dB / SSIM 0.927 on transverse slices. Our M1 gets 29.13 dB / 0.873 on test. The two are **not comparable**: preprocessing differs (we use raw files with our own normalisation, 0.7 mm resampling and a 256² crop), as does the choice of pairs.
+
+### Remaining
+- [ ] Report write-up. Same question and structure as the proposal, with the honest answer: on real paired data the DIP hints do not help; the networks' advantage over filters is mostly background ghost removal; the ~31.3 dB (val) ceiling most likely comes from X and Y not showing exactly the same anatomy.
+- [ ] Choose final figures for the report (candidates: method comparison, background vs knee, ablations, test panel, data-size curve).
 
 ---
 
@@ -304,6 +363,7 @@ The environment is the `simran_kmar50` venv (torch 2.14, CUDA). Data, processed 
 | Setup B configs | `m{1,2,3}_reg_3plane.yaml`; ablations `abl_3plane.yaml` (`scripts/run_phase5_queue.sh`) | |
 | Small-data test | `scripts/run_small_data_queue.sh`, then `24_small_data_eval.py`, `25_small_data_report.py` | `results/small_data/` |
 | Val breakdown / ceiling / reference-free | `scripts/21_val_breakdown.py`, `22_ceiling_debug.py`, `23_reference_free.py` | `results/{val_breakdown,ceiling_debug,reference_free}/` |
+| Final test evaluation (run once) | `CUDA_VISIBLE_DEVICES=1 python scripts/40_evaluate.py --wandb` (`--smoke N` = dry run on val) | `results/test/` |
 | Figures in this document | `scripts/26_doc_figures.py` | `docs/figures/` |
 
 Runs are logged to wandb (project `knee-mri-motion-dip`, groups `classical`, `small_data`).
