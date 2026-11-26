@@ -24,7 +24,7 @@ DEFAULTS = dict(
     # train_frac < 1: keep that fraction of training PATIENTS (nested across fractions, subset_seed).
     data=dict(train="data/processed/train.npz", val="data/processed/val.npz", train_frac=1.0, subset_seed=0),
     model=dict(inputs=[], residual=True, learn_stem=0, base=32, levels=4, features={}),
-    train=dict(iters=60000, batch=16, lr=2e-4, weight_decay=1e-4, warmup=500, ssim_w=0.2, grad_clip=1.0,
+    train=dict(iters=60000, batch=16, lr=2e-4, weight_decay=1e-4, warmup=500, ssim_w=0.2, fft_w=0.0, grad_clip=1.0,
                augment=True, max_rot_deg=5.0, aug_zoom=0.0, aug_intensity=0.0, bf16=True, log_every=100, val_every=2000, val_batch=64,
                stats_batches=50, resume=True, n_val_images=4),
     # Weights & Biases. Test metrics are NOT logged here: scripts/40_evaluate.py resumes the same wandb run
@@ -170,7 +170,7 @@ def train(cfg, device="cuda", verbose=True):
                 n_train=tr.n, n_val=va.n, train_patients=len(tr.patients) if tr.patients is not None else None,
 epochs=t["iters"] * t["batch"] / tr.n,
                 input_channels=1 + (model.feats.n_channels if model.feats else 0) + cfg["model"]["learn_stem"],
-                loss=f"L1 + {t['ssim_w']}*(1-SSIM)", selection_metric="val PSNR (full image, data range 1)",
+                loss=f"L1 + {t['ssim_w']}*(1-SSIM)" + (f" + {t['fft_w']}*FFT-mag L1" if t["fft_w"] else ""), selection_metric="val PSNR (full image, data range 1)",
                 **data_stats(tr, "data_train"), **data_stats(va, "data_val"))
     run = init_wandb(cfg, out, info)
     if verbose:
@@ -197,6 +197,9 @@ epochs=t["iters"] * t["batch"] / tr.n,
         l1 = F.l1_loss(pred, y)
         ss = ssim(pred, y).mean()
         loss = l1 + t["ssim_w"] * (1 - ss)
+        if t["fft_w"]:  # optional FFT-magnitude L1 (PLAN §6.6); ortho FFT keeps it on the pixel-L1 scale (Parseval)
+            loss = loss + t["fft_w"] * (torch.fft.rfft2(pred, norm="ortho").abs()
+                                        - torch.fft.rfft2(y, norm="ortho").abs()).abs().mean()
         opt.zero_grad(set_to_none=True)
         loss.backward()
         gnorm = torch.nn.utils.clip_grad_norm_(model.parameters(), t["grad_clip"] or float("inf"))

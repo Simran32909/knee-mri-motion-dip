@@ -1,0 +1,528 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+\graphicspath{{../results/}{../docs/figures/}}
+\newcommand{\dB}{\,dB}
+
+\title{Do Hand-Crafted Frequency Representations Help\\a Residual Network Remove Real Motion Artifacts\\in Knee MRI?}
+\author{Simran Singh Sandral \and Aashish Anand\\[2pt]
+\small Digital Image Processing course project, IIIT Hyderabad}
+\date{November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Patient motion during an MRI scan produces ghosting and streaking that degrade diagnostic quality. We ask whether
+explicit digital-image-processing (DIP) representations---image gradients ($G$), Laplacian-pyramid frequency bands
+($H$) and oriented Gabor responses ($D$)---help a lightweight residual U-Net remove \emph{real} motion artifacts, compared
+with classical filters and with the same network given only the image. We use KMAR-50K, a public dataset of paired
+motion-corrupted and rescanned knee MRI, and restrict the study to proton-density fat-suppressed transverse slices.
+A frequency analysis of 261 training patients shows that motion mainly \emph{adds} fine-scale energy (high-frequency
+spectrum $+32\%$, finest wavelet band up to $+129\%$) with no direction that is consistent across scans.
+On the held-out test cohort (44 patients, 1{,}149 slices), all networks beat the best of seven tuned classical
+filters (residual U-Net 29.25\dB{} vs.\ Gaussian blur 28.89\dB, $+0.36$\dB{} [0.23, 0.50], mean of 3 seeds), but
+most of the gain comes from removing ghosts in the background ($+3.2$\dB) rather than inside the knee ($+0.24$\dB). The
+frequency-guided network does \emph{not} outperform the image-only residual network ($-0.036$\dB{} [$-0.059$, $-0.014$],
+lower for all 3 seeds); neither does any of six input ablations, two channel-count controls, training on 10\% or 25\% of
+the data (3 seeds each), or an added Fourier-magnitude loss. Every learned model plateaus at the same level, and our diagnostics suggest the limit is set by the
+fact that the motion scan and its rescan do not depict exactly the same anatomy. We report this negative result in
+full and discuss what it implies for paired real-world artifact-reduction benchmarks.
+\end{abstract}
+
+% =====================================================================================================
+\section{Introduction}
+MRI acquires an image in the frequency domain (k-space) line by line over several minutes. If the patient moves
+during the acquisition, successive k-space lines are inconsistent, and after the inverse Fourier transform this
+appears as \emph{ghosts}---faint shifted copies of the anatomy repeated along the phase-encoding direction---together
+with blurring and streaks~\cite{zaitsev2015}. Rescanning costs time and is not always possible, so retrospective
+correction from the corrupted image alone is attractive.
+
+Deep networks trained on pairs of (corrupted, clean) images are the dominant approach to retrospective correction~\cite{kustner2019}.
+Most studies, however, train on \emph{simulated} motion, because real pairs are hard to obtain. KMAR-50K~\cite{kmar50k}
+removes this obstacle: it provides about 1{,}400 paired knee scans in which a patient who moved was immediately
+rescanned. This makes it possible to ask how much classical DIP knowledge still adds to a learned model on real
+data.
+
+The DIP view of motion artifacts is that they live in specific parts of the frequency domain: ghosts are periodic
+copies along one axis, and streaks are oriented high-frequency structures. This suggests giving a network explicit
+access to that structure. Our proposal was a \emph{frequency-guided residual U-Net} (FG-ResUNet) whose input is the
+image stacked with fixed gradient, multi-scale and directional filter responses. The question we set out to answer is:
+
+\begin{quote}\itshape
+Do explicit DIP representations (gradients $G$, multi-scale bands $H$, directional responses $D$) help a lightweight
+residual network remove real motion artifacts from knee MRI, compared with classical filters and with an image-only
+network, without blurring genuine anatomical edges?
+\end{quote}
+
+\paragraph{Contributions.}
+(i)~A paired spatial-frequency analysis of what real motion changes in knee MRI (\cref{sec:analysis}).
+(ii)~A controlled comparison of seven tuned classical filters and three networks that share one backbone and differ
+only in their input (\cref{sec:methods,sec:results}).
+(iii)~Six ablations, two controls and a small-data experiment that probe the role of the hand-crafted inputs.
+(iv)~A diagnosis of the performance ceiling shared by all learned models (\cref{sec:ceiling}).
+Our answer to the question is negative, and we report it as such.
+
+% =====================================================================================================
+\section{Related work}
+\paragraph{Classical restoration.} Linear low-pass filtering (Gaussian, Butterworth), Wiener filtering~\cite{lim1990},
+median filtering, wavelet shrinkage~\cite{donoho1994} and non-local means~\cite{buades2005} are standard denoisers.
+They are designed for noise rather than structured artifacts, but they remain the natural non-learned baseline.
+Directional filtering along the phase-encode axis is a DIP-motivated variant that targets ghost replicas.
+
+\paragraph{Multi-scale and oriented representations.} The Laplacian pyramid~\cite{burt1983} separates an image into
+band-pass levels. Gabor filters~\cite{daugman1985} respond to oriented structure at a chosen scale. Gradient
+operators expose edges~\cite{gonzalez2018}. These representations are the backbone of classical texture and edge
+analysis and are natural candidates for ``hints'' to a network.
+
+\paragraph{Learned correction.} U-Nets~\cite{ronneberger2015} with residual learning~\cite{zhang2017} are the
+standard architecture for image-to-image restoration, and have been applied to MRI motion
+correction~\cite{kustner2019}. KMAR-50K~\cite{kmar50k} provides a U-Net benchmark on transverse knee slices.
+
+% =====================================================================================================
+\section{Data}\label{sec:data}
+\paragraph{Dataset.} KMAR-50K~\cite{kmar50k} contains paired NIfTI volumes: $X$, acquired while the patient moved, and
+$Y$, a rescan acquired while the patient kept still. We downloaded all 3{,}091 files (20.7\,GB). The authors'
+training cohort (2020--22, 1{,}339 complete pairs, 1{,}104 patients) is split by us into training and validation. The
+authors' 2023 cohort (101 pairs, 85 patients) is used as our \emph{test} set and was evaluated once, at the end.
+
+\paragraph{Subset.} Following the proposal, we use one sequence and one plane: proton-density fat-suppressed (PD-FS)
+transverse slices. This is the largest single (sequence, plane) group, and the plane of the dataset's U-Net
+benchmark. Pairs whose $X$ and $Y$ have different array shapes are excluded; inspection showed them to be different
+acquisitions rather than transposes.
+
+\paragraph{Preprocessing.} Each volume is divided by its 99.5th intensity percentile and clipped to $[0,1]$. Slices are
+resampled in-plane to 0.7\,mm pixels and centre-cropped or padded to $256\times256$ (17.9\,cm field of view).
+Raw pairs are often misaligned by a few pixels, so $Y$ is shifted onto $X$ by one in-plane translation per pair
+(median 0.8\,px; median NCC 0.84$\to$0.91); $X$ is never modified. Training and validation pairs are kept if their
+median slice NCC after the shift is $\ge0.8$. All test pairs are kept, and we also report the 34 that pass the same
+cutoff. Slices are kept if the knee covers $\ge5\%$ of the image.
+
+\paragraph{Knee mask.} A per-volume Otsu threshold~\cite{otsu1979} missed dark tissue on about 7\% of slices. For
+evaluation we replaced it with a mask built from the skin outline: the slice is smoothed, a threshold is set relative
+to the background level, and the shape is cleaned (closing, hole filling, largest component). On test this recovered 29
+slices that had been wrongly discarded (28 of them from one patient) and removed none.
+
+\paragraph{Splits and augmentation.} The split is by patient (85/15), fixed once, with no patient in two sets.
+Augmentation uses horizontal flips and $\pm5^\circ$ rotations only. Vertical flips and $90^\circ$ rotations are
+excluded because they would change the direction of the ghosting.
+
+\begin{table}[t]
+\centering\small
+\caption{Data used. Setup B adds sagittal and coronal PD-FS slices to \emph{training only}; validation and test are
+always transverse.}\label{tab:data}
+\begin{tabular}{lrrr}
+\toprule
+ & pairs & patients & slices \\
+\midrule
+Train, transverse & 264 & 261 & 6{,}469 \\
+Train, setup B (transverse + sagittal + coronal) & 643 & 605 & 14{,}977 \\
+Validation (transverse) & 49 & 47 & 1{,}199 \\
+Test (2023 cohort, transverse) & 45 & 44 & 1{,}149 \\
+\quad of which pass the alignment cutoff & 34 & 33 & 872 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================================================
+\section{What motion changes: paired frequency analysis}\label{sec:analysis}
+Before designing the network inputs we compared $X$ and $Y$ on the 261 \emph{training} patients only. We measured 38
+image statistics per slice: Fourier energy in radial bands and angular sectors, Sobel edge strength, total variation,
+Laplacian-pyramid and db2 wavelet sub-band energies, and Gabor responses at 8 orientations and 2 scales. Each
+statistic was averaged per patient. We tested $X$ vs.\ $Y$ with a paired Wilcoxon test with Holm
+correction~\cite{holm1979}, and called a change \emph{reproducible} if $p<0.01$ and at least 75\% of patients
+agreed in sign.
+
+34 of 38 statistics change reproducibly (\cref{fig:effects}). \textbf{Motion adds fine-scale energy.}
+High-frequency spectrum energy rises by $32\%$ (92\% of patients). The finest diagonal wavelet band rises by $129\%$,
+the finest pyramid band by $24\%$, and Sobel magnitude by $11\%$ (97\% of patients). Narrow Gabor filters rise by
+10--14\% at \emph{every} orientation, while coarse bands change by only about 2\%. \textbf{No direction stands out.}
+No angular sector's share of the spectrum changes reproducibly, and a per-scan estimate of ghost direction proved
+unreliable. Correlation of these changes with artifact severity is weak (Spearman $\rho\le0.34$). Based on this, we kept
+all three hint groups, with $H$ emphasising the finest bands and $D$ covering four orientations at two scales.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{analysis/4_effects.png}
+\caption{Paired frequency analysis on 261 training patients. Left: median per-patient change of each statistic from $Y$ (clean)
+to $X$ (motion); green = reproducible. Right: correlation of each change with artifact severity.}
+\label{fig:effects}
+\end{figure}
+
+% =====================================================================================================
+\section{Methods}\label{sec:methods}
+\subsection{Classical baselines}
+We tuned seven filters by grid search on validation PSNR: Gaussian blur ($\sigma$), median ($k$), Wiener (window, noise
+power), isotropic Butterworth low-pass (cutoff, order), a \emph{one-axis} Butterworth low-pass that smooths only along
+the axis with more high-frequency energy in each scan (the DIP-motivated directional filter), wavelet shrinkage
+(BayesShrink / VisuShrink, wavelet, $\sigma$) and non-local means ($h$).
+
+\subsection{Networks}
+All networks share one backbone: a 4-level U-Net~\cite{ronneberger2015} with base width 32. Each block is
+Conv--GroupNorm--SiLU twice; downsampling uses strided convolutions and upsampling is bilinear followed by a
+convolution. The backbone has 9.42\,M parameters. Only the input stem differs (\cref{fig:models}):
+\begin{itemize}\itemsep0pt
+\item \textbf{M1} (U-Net): input $X$, output $\hat Y$.
+\item \textbf{M2} (residual U-Net): input $X$, output a correction, $\hat Y = X + \Delta X$~\cite{zhang2017}.
+\item \textbf{M3} (FG-ResUNet): as M2, but the input is $[X,G,H,D]$ (16 channels). $G$: Sobel $g_x$, $g_y$ and
+magnitude (3 channels). $H$: three Laplacian-pyramid bands upsampled to full size, plus the low-pass residual (4). $D$:
+Gabor magnitudes at $0^\circ, 45^\circ, 90^\circ, 135^\circ$ and two frequencies, 0.08 and 0.2 cycles/px (8). All
+filters are fixed and computed on the GPU; each channel is standardised with training-set statistics.
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\small, node distance=4mm and 6mm,
+  box/.style={draw, rounded corners=2pt, minimum height=6mm, inner sep=3pt, fill=white},
+  net/.style={box, fill=blue!8, minimum width=16mm},
+  fix/.style={box, fill=orange!12, align=center},
+  sum/.style={draw, circle, inner sep=1pt},
+  arr/.style={-{Stealth[length=2mm]}}]
+% M1
+\node[box] (x1) {$X$};
+\node[net, right=of x1] (u1) {U-Net};
+\node[box, right=of u1] (y1) {$\hat Y$};
+\draw[arr] (x1) -- (u1); \draw[arr] (u1) -- (y1);
+\node[left=8mm of x1, font=\bfseries\small] {M1};
+% M2
+\node[box, below=9mm of x1] (x2) {$X$};
+\node[net, right=of x2] (u2) {U-Net};
+\node[box, right=of u2] (d2) {$\Delta X$};
+\node[sum, right=of d2] (s2) {$+$};
+\node[box, right=of s2] (y2) {$\hat Y$};
+\draw[arr] (x2) -- (u2); \draw[arr] (u2) -- (d2); \draw[arr] (d2) -- (s2); \draw[arr] (s2) -- (y2);
+\draw[arr] (x2.south) -- ++(0,-3.5mm) -| (s2.south);
+\node[left=8mm of x2, font=\bfseries\small] {M2};
+% M3
+\node[box, below=14mm of x2] (x3) {$X$};
+\node[fix, right=of x3] (f3) {fixed filters\\$G$ (3) $\cdot$ $H$ (4) $\cdot$ $D$ (8)};
+\node[box, right=of f3, align=center] (c3) {$[X,G,H,D]$\\16 ch.};
+\node[net, right=of c3] (u3) {U-Net};
+\node[box, right=of u3] (d3) {$\Delta X$};
+\node[sum, right=of d3] (s3) {$+$};
+\node[box, right=of s3] (y3) {$\hat Y$};
+\draw[arr] (x3) -- (f3); \draw[arr] (f3) -- (c3); \draw[arr] (c3) -- (u3); \draw[arr] (u3) -- (d3);
+\draw[arr] (d3) -- (s3); \draw[arr] (s3) -- (y3);
+\draw[arr] (x3.north) -- ++(0,4mm) -| (c3.north);
+\draw[arr] (x3.south) -- ++(0,-4mm) -| (s3.south);
+\node[left=8mm of x3, font=\bfseries\small] {M3};
+\end{tikzpicture}
+\caption{The three networks. The U-Net backbone (9.42\,M parameters) is identical; only the first convolution's input
+channels differ, so the parameter difference is below 0.1\%. M2 vs.\ M1 isolates residual learning; M3 vs.\ M2 isolates
+the hand-crafted inputs.}
+\label{fig:models}
+\end{figure}
+
+\subsection{Training}
+The loss is $\mathcal{L}=\lVert\hat Y-Y\rVert_1+0.2\,(1-\mathrm{SSIM}(\hat Y,Y))$. We use AdamW~\cite{loshchilov2019}
+(learning rate $2\times10^{-4}$, 500 warm-up steps, cosine decay), batch size 16, bf16 mixed precision and gradient
+clipping at 1. The checkpoint with the best validation PSNR is kept.
+
+Our first setup (transverse only, weight decay $10^{-4}$, 60k steps) overfitted: validation PSNR peaked at 4k steps
+and then fell while training loss kept decreasing (\cref{fig:curves}). All reported networks therefore use
+\textbf{setup B}: weight decay 0.05, random zoom ($\pm10\%$) and brightness ($\pm20\%$) augmentation, sagittal and
+coronal PD-FS slices added to training (mostly from patients with no usable transverse scan), and 10k steps. Setup B
+removes the overfitting but leaves the best score unchanged (31.26$\to$31.30\dB{} for M2 on validation).
+M1, M2 and M3 are each trained with three seeds (0, 1, 2) under setup B; tables report the mean over seeds, computed
+per slice before averaging over patients.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{training_curves.png}
+\caption{Validation PSNR during training. Left: the original setup overfits after 4k steps. Right: setup B; M2 and M3
+coincide. Dotted lines: input (29.97\dB) and best classical filter (30.89\dB).}
+\label{fig:curves}
+\end{figure}
+
+\subsection{Ablations and controls}
+All use setup B, seed 0, and only change M3's input. The \emph{ablations} remove hint groups: $X$ plus $G$, $H$, $D$,
+$G{+}H$, $G{+}D$ or $H{+}D$. The \emph{random-filter control} gives $X$ plus 15 fixed random $7\times7$ filters,
+which tests whether more channels alone help. The \emph{learnable-stem control} gives $X$ plus 15 learnable filters,
+which tests whether the network can learn equivalent filters itself. A \emph{small-data experiment} trains M2 and M3
+on nested patient subsets with 10\% (61 patients) and 25\% (152 patients) of the setup-B training set, with three seeds
+each. We fixed the success criterion before running it: M3$-$M2 $\ge+0.1$\dB{} averaged over seeds, \emph{and} M3
+ahead for every seed. The same criterion is applied to the full-data M3 vs.\ M2 comparison. Finally, a
+\emph{Fourier-magnitude loss} adds $\lVert\,|\mathcal{F}(\hat Y)|-|\mathcal{F}(Y)|\,\rVert_1$ (orthonormal 2-D FFT, weight 1,
+which makes it about as large as the pixel $L_1$ term) to the loss of M2 and M3 (seed 0). It tests whether asking the
+network to match the clean scan's spectrum, rather than giving it frequency inputs, preserves fine detail.
+
+\subsection{Evaluation}
+We report PSNR and SSIM~\cite{wang2004} (data range 1) on the full image, and PSNR inside the knee mask and in the
+background (outside the mask dilated by 8\,px). Further metrics are MAE, NRMSE, HFEN~\cite{ravishankar2011},
+GMSD~\cite{xue2014}, edge F1 (Canny~\cite{canny1986}, $\sigma=2$, inside the knee, 1-px tolerance), relative Fourier
+error in radial bands, and relative wavelet error per level. Because $Y$ is a separate scan, we also report two
+reference-free scores. \emph{Air ghosting} is the mean intensity in the air around the knee as a percentage of the
+knee's mean intensity. \emph{Sharpness} is the Laplacian variance inside the knee relative to $Y$'s.
+
+Metrics are averaged per patient, then over patients. We give 95\% confidence intervals from a patient-level bootstrap
+(2{,}000 resamples), and paired comparisons use the Wilcoxon signed-rank test over patients. Severity terciles use the
+input NRMSE, with cut points fixed on validation. Everything---filter settings, checkpoints, cut points and the choice
+of example slices---was fixed before the test set was evaluated, and the test set was evaluated once. The seeds-1/2
+and Fourier-loss models were trained afterwards and scored on test with the same code and settings; re-scoring the
+seed-0 models reproduced the first evaluation exactly (largest per-slice difference $2\times10^{-6}$).
+
+% =====================================================================================================
+\section{Results}\label{sec:results}
+\subsection{Classical filters}
+\Cref{tab:classical} lists the tuned filters. The best two (Gaussian $\sigma=0.6$, Butterworth) gain about
+0.9\dB{} on validation and 0.74\dB{} on test. The directional one-axis filter is \emph{worse} than isotropic
+smoothing, which is consistent with the absence of a dominant ghost direction (\cref{sec:analysis}). Visually, the
+filters remove grain but leave the ghost bands in place. Their air-ghosting score equals the input's (5.30\% on test),
+so their gain is denoising rather than artifact removal.
+
+\begin{table}[t]
+\centering\small
+\caption{Classical filters (settings tuned on validation). PSNR in dB; test values are means over 44 patients.}
+\label{tab:classical}
+\begin{tabular}{llcccc}
+\toprule
+ & best setting & val PSNR & val SSIM & test PSNR & test SSIM \\
+\midrule
+Input (no correction) & -- & 29.97 & 0.863 & 28.15 & 0.815 \\
+Gaussian blur & $\sigma=0.6$ & \textbf{30.89} & 0.892 & \textbf{28.89} & 0.846 \\
+Butterworth low-pass & cutoff 0.6, order 1 & 30.89 & 0.894 & 28.88 & 0.848 \\
+Wiener & window 3, noise 0.01 & 30.75 & 0.897 & 28.76 & 0.851 \\
+One-axis low-pass & axis per scan, cutoff 0.6 & 30.66 & 0.883 & 28.70 & 0.837 \\
+Non-local means & $h=8$ & 30.60 & 0.897 & 28.60 & 0.850 \\
+Wavelet shrinkage & VisuShrink, db2 & 30.58 & 0.895 & 28.68 & 0.849 \\
+Median & $3\times3$ & 30.50 & 0.892 & 28.48 & 0.846 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Networks vs.\ classical filters}
+\Cref{tab:main,fig:ci} give the test results. All networks beat every filter. M2 exceeds the Gaussian blur by
+$+0.36$\dB{} [0.23, 0.50] PSNR (mean of 3 seeds; better for 82\% of patients, $p<10^{-6}$) and by $+0.028$ SSIM, and it
+also improves HFEN and edge F1. Residual learning helps: M2 $-$ M1 $=+0.10$\dB{} [0.05, 0.16], $p<0.001$.
+
+The gain is concentrated in the \textbf{background}. There the networks add $+3.2$\dB{} over the blur
+($+4.7$\dB{} over the input), whereas inside the knee they add only $+0.24$\dB{} over the blur. The reference-free
+scores agree: the networks reduce air ghosting from 5.30\% to about 4.5\%, while inside the knee they are almost as
+smooth as the blur (sharpness 0.56--0.63 of the clean scan, vs.\ 0.51 for the blur). The same pattern holds in every
+severity tercile and on validation. \Cref{fig:panel} shows examples: the networks clear the ghost bands in the air
+(rows 2--3) that the blur leaves in place.
+
+\begin{table}[t]
+\centering\small
+\caption{Test results, mean over 44 patients (1{,}149 slices); M1--M3 are means of 3 seeds, the FFT-loss rows are
+seed 0. $\uparrow$ higher is better, $\downarrow$ lower is better. Sharpness is relative to the clean scan
+(1 = as detailed as $Y$).}\label{tab:main}
+\setlength{\tabcolsep}{3.8pt}
+\begin{tabular}{lccccccccc}
+\toprule
+ & PSNR$\uparrow$ & knee$\uparrow$ & backgr.$\uparrow$ & SSIM$\uparrow$ & HFEN$\downarrow$ & GMSD$\downarrow$ & edge F1$\uparrow$ & ghost.\,\%$\downarrow$ & sharp. \\
+\midrule
+Input & 28.15 & 23.45 & 40.07 & 0.815 & 0.640 & 0.110 & 0.787 & 5.30 & 1.72 \\
+Gaussian blur & 28.89 & 24.13 & 41.54 & 0.846 & 0.601 & \textbf{0.102} & 0.787 & 5.30 & 0.51 \\
+M1 (U-Net) & 29.15 & 24.26 & 44.79 & 0.873 & 0.591 & 0.105 & 0.792 & 4.54 & 0.56 \\
+M2 (residual) & \textbf{29.25} & \textbf{24.37} & 44.77 & 0.873 & \textbf{0.589} & 0.104 & 0.793 & 4.57 & 0.63 \\
+M3 (FG-ResUNet) & 29.21 & 24.33 & 44.70 & 0.873 & \textbf{0.589} & 0.105 & 0.793 & 4.52 & 0.63 \\
+M2 + FFT loss & 29.24 & 24.35 & \textbf{44.80} & \textbf{0.874} & \textbf{0.589} & 0.104 & \textbf{0.794} & 4.54 & 0.74 \\
+M3 + FFT loss & 29.22 & 24.33 & 44.76 & 0.873 & 0.590 & 0.105 & \textbf{0.794} & \textbf{4.51} & 0.74 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{test/methods_ci.png}
+\caption{Test set: PSNR gain over the uncorrected input per patient, mean and 95\% bootstrap CI, for the full image,
+inside the knee and in the background (networks: seed 0).}
+\label{fig:ci}
+\end{figure}
+
+\subsection{Do the hand-crafted inputs help?}
+\paragraph{M3 vs.\ M2.} No. Averaged over three seeds, M3 $-$ M2 is $-0.020$\dB{} [$-0.047$, $0.007$] on validation
+($p=0.17$) and $-0.036$\dB{} [$-0.059$, $-0.014$] on test ($p=0.010$, M3 better for 34\% of patients). M3 is lower
+for every seed on both sets (test: $-0.035$, $-0.028$, $-0.046$\dB), so the pre-registered criterion
+($\ge+0.1$\dB, positive for all seeds) is clearly not met. Knee PSNR, SSIM and edge F1 point the same way; air ghosting
+is marginally lower for M3 (4.52\% vs.\ 4.57\%). The difference is about a third of the size of a gain we would call
+meaningful (0.1\dB), and in the opposite direction. It is unchanged on the 34 well-aligned test pairs ($-0.048$\dB). M3 does use its inputs:
+replacing the 15 hint channels by their mean drops validation PSNR to 29.64\dB, and taking them from a different
+slice drops it to 29.14\dB, both below the uncorrected input. M3 therefore reaches the same solution as M2 by a
+different route.
+
+\paragraph{Ablations and controls.} \Cref{tab:ablation} shows that no subset of hints, and neither control, beats M2
+on validation or test. The only consistent pattern is that the variants with edge maps but no frequency bands ($G$,
+$G{+}D$) are 0.07--0.10\dB{} lower on both sets. These are single-seed results and we do not interpret them further.
+
+\paragraph{Small data.} Hand-crafted inputs might matter most when data is scarce. They do not
+(\cref{tab:small}). With 10\% of the data, M3 $-$ M2 is $+0.004$\dB{} on validation and $-0.024$\dB{} on test; with
+25\%, it is $-0.018$ and $-0.036$\dB. The pre-registered criterion is not met in any condition. Training on 10$\times$
+less data costs M2 only 0.16\dB{} on validation (\cref{fig:datasize}).
+
+\paragraph{Fourier-magnitude loss.} Asking the network to match the clean scan's spectrum does not raise PSNR either
+(test: M2 $-0.015$\dB, M3 $-0.003$\dB{} relative to the same seed without it; \cref{tab:main}). It does change the
+texture: sharpness inside the knee rises from 0.63--0.64 to 0.74 of the clean scan's ($p<10^{-6}$ for both models), yet the
+relative high-frequency Fourier error gets slightly \emph{worse} (0.712$\to$0.735). The network adds fine detail of
+the right amount but not at the right place---consistent with the reference-mismatch explanation in \cref{sec:ceiling}.
+Edge F1 is unchanged.
+
+\begin{table}[t]
+\centering\small
+\begin{minipage}[t]{0.47\linewidth}\centering
+\caption{Ablations and controls (setup B, seed 0). PSNR in dB.}\label{tab:ablation}
+\begin{tabular}{lcc}
+\toprule
+Input & val & test \\
+\midrule
+$X$ only (M2) & \textbf{31.30} & \textbf{29.25} \\
+$X,G,H,D$ (M3) & 31.30 & 29.22 \\
+$X,G$ & 31.20 & 29.16 \\
+$X,H$ & 31.28 & 29.24 \\
+$X,D$ & 31.27 & 29.21 \\
+$X,G,H$ & 31.28 & 29.22 \\
+$X,G,D$ & 31.23 & 29.16 \\
+$X,H,D$ & 31.28 & 29.22 \\
+$X$ + 15 random filters & 31.28 & 29.24 \\
+$X$ + 15 learnable filters & 31.28 & 29.23 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.5\linewidth}\centering
+\caption{Small-data experiment: M3 $-$ M2 PSNR (dB) per seed. Criterion: mean $\ge+0.1$ and positive for all seeds.}
+\label{tab:small}
+\begin{tabular}{llcccc}
+\toprule
+data & set & s0 & s1 & s2 & mean \\
+\midrule
+10\% & val & $+0.027$ & $-0.030$ & $+0.014$ & $+0.004$ \\
+ & test & $+0.005$ & $-0.089$ & $+0.012$ & $-0.024$ \\
+25\% & val & $-0.017$ & $-0.019$ & $-0.017$ & $-0.018$ \\
+ & test & $-0.032$ & $-0.082$ & $+0.006$ & $-0.036$ \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.55\linewidth]{small_data/data_size.png}
+\caption{Validation PSNR vs.\ training-data fraction; M3 tracks M2 at every size.}\label{fig:datasize}
+\end{figure}
+
+\subsection{Severity}
+\Cref{tab:severity} breaks the test results down by severity. The test cohort is more severely affected than
+validation (56\% of slices fall in the validation-defined ``severe'' tercile), which explains its lower absolute
+scores. The networks' lead over the blur is similar at every level (+0.3 to +0.5\dB). M3 is 0.04--0.06\dB{} below
+M2 at every level.
+
+\begin{table}[t]
+\centering\small
+\caption{Test PSNR (dB) by input-severity tercile (cut points from validation); networks: mean of 3 seeds.}\label{tab:severity}
+\begin{tabular}{lccc}
+\toprule
+ & mild (224 slices) & moderate (279) & severe (646) \\
+\midrule
+Input & 33.24 & 30.85 & 26.27 \\
+Gaussian blur & 33.96 & 31.78 & 27.09 \\
+M1 & 34.29 & 32.10 & 27.34 \\
+M2 & \textbf{34.50} & \textbf{32.21} & \textbf{27.39} \\
+M3 & 34.45 & 32.15 & 27.35 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.92\linewidth]{test/panel_full.png}
+\caption{Test examples, one slice per patient, ordered from mild (top) to severe (bottom) by a rule fixed before
+evaluation. Numbers are per-slice PSNR. The bottom row (patient 2023\_80, alignment NCC 0.26) shows a
+\emph{different} leg position in $X$ and $Y$: no method can recover it, which illustrates the reference mismatch
+discussed in \cref{sec:ceiling}.}
+\label{fig:panel}
+\end{figure}
+
+% =====================================================================================================
+\section{Why do all learned models plateau?}\label{sec:ceiling}
+Every learned model reaches 31.2--31.3\dB{} on validation, regardless of its input, its training-set size (10--100\%)
+or its regularisation. We checked several explanations:
+\begin{itemize}\itemsep0pt
+\item \emph{Metric error}: ruled out. Our PSNR matches \texttt{scikit-image} to $10^{-5}$\dB.
+\item \emph{Underfitting a harder training set}: ruled out. Training PSNR is close to validation PSNR (M2: 31.62 vs.\
+31.30\dB), so the models cannot fit the training pairs much better either.
+\item \emph{Noise in the target}: ruled out. The noise in $Y$ alone would allow about 43.8\dB; the models' error is
+about $22\times$ larger than that noise.
+\item \emph{$X$ and $Y$ depict slightly different anatomy}: the most likely cause, though not proven. $Y$ is a
+separate acquisition, so the knee can sit slightly differently, including along the leg, where slices are 4--5\,mm
+thick. For scale, \emph{neighbouring} clean slices differ by 23.5\dB. Part of $Y$ is therefore not predictable from
+$X$, and an $L_1$/SSIM-trained network responds by predicting a smooth average. This also explains why the networks
+are as smooth as a blur inside the knee. Pair 2023\_80 (\cref{fig:panel}, bottom) is an extreme, visible case.
+\end{itemize}
+If this is right, pixel-wise metrics against a rescan saturate before the artifact is fully removed. Further gains in
+artifact suppression would then be invisible to PSNR, which is consistent with the reference-free ghosting score
+already reaching the clean scan's own level on validation (3.46\% vs.\ 3.51\% for $Y$).
+
+% =====================================================================================================
+\section{Discussion}
+\paragraph{Why the hints do not help.} The hand-crafted filters are linear (or near-linear) functions of $X$ at
+scales a U-Net's first layers can represent. A learnable 15-channel stem and 15 random filters reach the same score,
+and nothing changes when training data is cut by 10$\times$. Together these indicate that, with thousands of
+real paired slices, the network learns the relevant features on its own. The frequency analysis (\cref{sec:analysis}) also showed that real motion has no
+consistent orientation, which removes the main advantage a fixed directional prior could have offered.
+
+\paragraph{What the networks actually do.} Their clear benefit over classical filtering is the removal of ghosts in
+the background---a structured, non-local operation that no local filter performs. Inside the knee their output is about as
+smooth as a Gaussian blur, so edge-preservation claims should be made cautiously. Edge F1 and HFEN improve only
+slightly, and sharpness falls to about 0.6 of the clean scan's.
+
+\paragraph{Limitations.} One sequence (PD-FS) and one plane (transverse) are evaluated. The ablations and controls use one
+seed, and the Fourier loss was tried with one weight and one seed. Absolute numbers are not comparable to the dataset paper's U-Net benchmark (28.47\dB, SSIM 0.927~\cite{kmar50k}),
+because preprocessing, normalisation and pair selection differ. The reference-mismatch explanation is supported
+by indirect evidence only. Perceptual or adversarial losses were not explored; the Fourier loss shows that restoring texture is possible
+but does not by itself make it match the reference.
+
+\paragraph{Implications.} Paired real-world datasets are valuable precisely because they avoid simulation, but their
+reference is an independent scan. Evaluations on such data should report background and foreground scores separately,
+add reference-free artifact measures, and consider registration-tolerant metrics, so that genuine artifact removal is not
+hidden by the reference's own variability.
+
+% =====================================================================================================
+\section{Conclusion}
+On real paired knee MRI, explicit gradient, multi-scale and directional representations do not improve a residual
+U-Net. This holds across three seeds, six ablations, two controls, two reduced-data regimes and an added
+Fourier-magnitude loss, on both validation and a held-out
+test cohort. Networks outperform seven tuned classical filters by about 0.4\dB, mainly by removing ghosts outside the
+anatomy. All learned models share a ceiling that appears to come from the motion scan and its rescan not showing
+exactly the same anatomy. The DIP analysis remained useful: it explained why directional filtering fails (real motion
+has no consistent orientation) and why classical filters only denoise.
+
+\paragraph{Reproducibility.} Code, configurations, per-slice results and figures are in the project repository
+(branch \texttt{phase1-pipeline}). Splits are fixed in \texttt{data/splits.json}. \texttt{scripts/40\_evaluate.py}
+regenerates every test number in this report.
+
+% =====================================================================================================
+\begin{thebibliography}{99}\small
+\bibitem{kmar50k} Xi et al., KMAR-50K: paired motion-corrupted and rescanned knee MRI dataset, \emph{Scientific Data}, 2025. doi:10.1038/s41597-025-05439-1.
+\bibitem{zaitsev2015} M.~Zaitsev, J.~Maclaren, M.~Herbst, ``Motion artifacts in MRI: a complex problem with many partial solutions,'' \emph{J.\ Magn.\ Reson.\ Imaging}, 42(4):887--901, 2015.
+\bibitem{kustner2019} T.~K\"ustner et al., ``Retrospective correction of motion-affected MR images using deep learning frameworks,'' \emph{Magn.\ Reson.\ Med.}, 82(4):1527--1540, 2019.
+\bibitem{ronneberger2015} O.~Ronneberger, P.~Fischer, T.~Brox, ``U-Net: convolutional networks for biomedical image segmentation,'' in \emph{MICCAI}, 2015.
+\bibitem{zhang2017} K.~Zhang, W.~Zuo, Y.~Chen, D.~Meng, L.~Zhang, ``Beyond a Gaussian denoiser: residual learning of deep CNN for image denoising,'' \emph{IEEE Trans.\ Image Process.}, 26(7):3142--3155, 2017.
+\bibitem{lim1990} J.~S.~Lim, \emph{Two-Dimensional Signal and Image Processing}. Prentice Hall, 1990.
+\bibitem{donoho1994} D.~L.~Donoho, I.~M.~Johnstone, ``Ideal spatial adaptation by wavelet shrinkage,'' \emph{Biometrika}, 81(3):425--455, 1994.
+\bibitem{buades2005} A.~Buades, B.~Coll, J.-M.~Morel, ``A non-local algorithm for image denoising,'' in \emph{CVPR}, 2005.
+\bibitem{burt1983} P.~J.~Burt, E.~H.~Adelson, ``The Laplacian pyramid as a compact image code,'' \emph{IEEE Trans.\ Commun.}, 31(4):532--540, 1983.
+\bibitem{daugman1985} J.~G.~Daugman, ``Uncertainty relation for resolution in space, spatial frequency, and orientation optimized by two-dimensional visual cortical filters,'' \emph{J.\ Opt.\ Soc.\ Am.\ A}, 2(7):1160--1169, 1985.
+\bibitem{gonzalez2018} R.~C.~Gonzalez, R.~E.~Woods, \emph{Digital Image Processing}, 4th ed. Pearson, 2018.
+\bibitem{otsu1979} N.~Otsu, ``A threshold selection method from gray-level histograms,'' \emph{IEEE Trans.\ Syst., Man, Cybern.}, 9(1):62--66, 1979.
+\bibitem{holm1979} S.~Holm, ``A simple sequentially rejective multiple test procedure,'' \emph{Scand.\ J.\ Statist.}, 6(2):65--70, 1979.
+\bibitem{loshchilov2019} I.~Loshchilov, F.~Hutter, ``Decoupled weight decay regularization,'' in \emph{ICLR}, 2019.
+\bibitem{wang2004} Z.~Wang, A.~C.~Bovik, H.~R.~Sheikh, E.~P.~Simoncelli, ``Image quality assessment: from error visibility to structural similarity,'' \emph{IEEE Trans.\ Image Process.}, 13(4):600--612, 2004.
+\bibitem{ravishankar2011} S.~Ravishankar, Y.~Bresler, ``MR image reconstruction from highly undersampled k-space data by dictionary learning,'' \emph{IEEE Trans.\ Med.\ Imaging}, 30(5):1028--1041, 2011.
+\bibitem{xue2014} W.~Xue, L.~Zhang, X.~Mou, A.~C.~Bovik, ``Gradient magnitude similarity deviation: a highly efficient perceptual image quality index,'' \emph{IEEE Trans.\ Image Process.}, 23(2):684--695, 2014.
+\bibitem{canny1986} J.~Canny, ``A computational approach to edge detection,'' \emph{IEEE Trans.\ Pattern Anal.\ Mach.\ Intell.}, 8(6):679--698, 1986.
+\end{thebibliography}
+
+\end{document}

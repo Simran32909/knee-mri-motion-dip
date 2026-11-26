@@ -1,0 +1,66 @@
+{
+  "input": {
+    "source": "X",
+    "setting": "-"
+  },
+  "Gaussian blur": {
+    "source": "gaussian",
+    "setting": "sigma=0.6"
+  },
+  "M1 s0": {
+    "source": "m1_reg3p_s0",
+    "setting": "best.pt @ it 9000"
+  },
+  "M1 s1": {
+    "source": "m1_reg3p_s1",
+    "setting": "best.pt @ it 10000"
+  },
+  "M1 s2": {
+    "source": "m1_reg3p_s2",
+    "setting": "best.pt @ it 10000"
+  },
+  "M2 s0": {
+    "source": "m2_reg3p_s0",
+    "setting": "best.pt @ it 9000"
+  },
+  "M2 s1": {
+    "source": "m2_reg3p_s1",
+    "setting": "best.pt @ it 10000"
+  },
+  "M2 s2": {
+    "source": "m2_reg3p_s2",
+    "setting": "best.pt @ it 10000"
+  },
+  "M3 s0": {
+    "source": "m3_reg3p_s0",
+    "setting": "best.pt @ it 10000"
+  },
+  "M3 s1": {
+    "source": "m3_reg3p_s1",
+    "setting": "best.pt @ it 8000"
+  },
+  "M3 s2": {
+    "source": "m3_reg3p_s2",
+    "setting": "best.pt @ it 6000"
+  },
+  "M2+FFT s0": {
+    "source": "m2_fft3p_s0",
+    "setting": "best.pt @ it 9000"
+  },
+  "M3+FFT s0": {
+    "source": "m3_fft3p_s0",
+    "setting": "best.pt @ it 9000"
+  },
+  "M1 mean3": {
+    "source": "m1_reg3p_s0..2",
+    "setting": "per-slice metrics averaged over 3 seeds"
+  },
+  "M2 mean3": {
+    "source": "m2_reg3p_s0..2",
+    "setting": "per-slice metrics averaged over 3 seeds"
+  },
+  "M3 mean3": {
+    "source": "m3_reg3p_s0..2",
+    "setting": "per-slice metrics averaged over 3 seeds"
+  }
+}

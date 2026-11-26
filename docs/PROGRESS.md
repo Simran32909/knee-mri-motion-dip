@@ -2,7 +2,7 @@
 
 *Simran Singh Sandral, Aashish Anand. DIP course project, IIIT-H. Status as of 26 Nov 2026 (deadline 1 Dec).*
 
-This document records what has been done, why, and what came out of it, with the figures that back each step. **Sections 2–10 use the validation set only.** The test set was used once, at the end, for the final evaluation (Section 11); nothing was tuned on it.
+This document records what has been done, why, and what came out of it, with the figures that back each step. **Sections 2–10 use the validation set only.** The test set was used once, at the end, for the final evaluation (Section 11); nothing was tuned on it. The extra seeds and frequency-loss runs (Section 11b) were trained afterwards and scored with the same code, without changing anything else.
 
 ---
 
@@ -33,16 +33,16 @@ This document records what has been done, why, and what came out of it, with the
 |---|---|---|---|
 | Input, no correction | 29.97 | 28.15 | — |
 | Best classical filter (Gaussian blur σ 0.6) | 30.89 | 28.89 | +0.74 |
-| M1, plain U-Net | 31.24 | 29.13 | +0.99 |
-| M2, residual U-Net | **31.30** | **29.25** | **+1.11** |
-| M3, residual U-Net + 15 DIP hints | 31.30 | 29.22 | +1.07 |
+| M1, plain U-Net | 31.28 | 29.15 | +1.00 |
+| M2, residual U-Net | **31.32** | **29.25** | **+1.10** |
+| M3, residual U-Net + 15 DIP hints | 31.30 | 29.21 | +1.07 |
 
-*Test = 44 patients, 1,149 slices, mean over patients. Test scores are lower than val because the test cohort has more severe motion: 56% of its slices fall in the "severe" third as defined on val.*
+*Networks: mean of 3 training runs with different random seeds (Section 11b); all numbers are means over patients. Test = 44 patients, 1,149 slices. Test scores are lower than val because the test cohort has more severe motion: 56% of its slices fall in the "severe" third as defined on val.*
 
 ![All methods on validation](figures/method_comparison.png)
 
 - The networks beat every classical filter, by about 0.4 dB.
-- **M3 does not beat M2.** This holds for every combination of hint groups we tried, for random and learnable filter controls, and with 10% or 25% of the training data (3 seeds each).
+- **M3 does not beat M2.** It is slightly *behind* in all 3 seeds, on val and on test. The same holds for every combination of hint groups we tried, for random and learnable filter controls, with 10% or 25% of the training data (3 seeds each), and with an extra loss that asks the output to match the clean scan's frequency content.
 - Most of the networks' advantage is in the **background**: they remove ghosts and noise from the air around the knee. **Inside the knee** they are only slightly better than a blur, and their output is about as smooth as the blur.
 - Every learned model, whatever its input, stops at about 31.3 dB. Section 9 investigates why.
 
@@ -339,7 +339,25 @@ Zoomed views of the knee centre: `results/test/panel_zoom.png`. Error maps |pred
 ### On the paper's benchmark
 The KMAR-50K paper reports U-Net 28.47 dB / SSIM 0.927 on transverse slices. Our M1 gets 29.13 dB / 0.873 on test. The two are **not comparable**: preprocessing differs (we use raw files with our own normalisation, 0.7 mm resampling and a 256² crop), as does the choice of pairs.
 
+### 11b. Extra seeds and the frequency loss (added 26 Nov, after the first test evaluation)
+
+PLAN.md asked for 3 seeds of M1, M2 and M3; only seed 0 existed. A **seed** is the random starting point of training. Training the same model with another seed gives slightly different results, so 3 seeds show how much of a difference is just luck. We trained seeds 1 and 2 of M1, M2 and M3, and the optional **frequency loss** from PLAN.md §6.6: an extra training penalty when the output's Fourier spectrum (how much detail it has at each scale) differs from the clean scan's. It was added to M2 and M3, seed 0, with weight 1.0, which makes it about as large as the main pixel loss.
+
+All 8 runs were scored on val and on test with the Phase 6 code (`scripts/41_evaluate_extra.py` → `results/extra/{val,test}/`). Phase 6 files were not changed. As a check, re-scoring the seed-0 models reproduced the Phase 6 numbers exactly.
+
+**M3 − M2, PSNR in dB** (negative = M3 worse):
+
+| | seed 0 | seed 1 | seed 2 | mean | 95% CI | p |
+|---|---|---|---|---|---|---|
+| val | −0.009 | −0.004 | −0.047 | −0.020 | [−0.047, 0.007] | 0.17 |
+| test | −0.035 | −0.028 | −0.046 | −0.036 | [−0.059, −0.014] | 0.01 |
+
+The "M3 helps" bar we set in advance (at least +0.1 dB, and ahead for every seed) is not met. M3 is behind for every seed. The seed-to-seed spread is small, about ±0.02 dB, so the earlier single-seed conclusions hold.
+
+**Frequency loss** (test, same seed without it): PSNR M2 −0.015, M3 −0.003, i.e. no gain. The output does look **sharper**: detail inside the knee rises from 0.63–0.64 to 0.74 of the clean scan's (p < 1e-6). But the high-frequency error against the clean scan gets slightly *worse* (0.712 → 0.735). In plain words, the network adds the right *amount* of fine texture but not at the right *places*. This fits the explanation in Section 9: the clean rescan's fine detail cannot be predicted exactly from the motion scan.
+
 ### Remaining
+- [x] 3 seeds for M1/M2/M3, frequency loss (Section 11b).
 - [ ] Report write-up. Same question and structure as the proposal, with the honest answer: on real paired data the DIP hints do not help; the networks' advantage over filters is mostly background ghost removal; the ~31.3 dB (val) ceiling most likely comes from X and Y not showing exactly the same anatomy.
 - [ ] Choose final figures for the report (candidates: method comparison, background vs knee, ablations, test panel, data-size curve).
 
