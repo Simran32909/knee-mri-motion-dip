@@ -86,7 +86,7 @@ flowchart LR
 ```
 
 **Decisions (signed off 24 Nov):**
-- **Subset: PD-FS, transverse plane.** This is the largest single sequence and plane, and the paper's U-Net benchmark is on the same plane. It includes 41 pairs from a "q" protocol variant: despite the name it is not quantitative MRI, just one saved scanner protocol whose settings fall inside the normal PD-FS range. 26 pairs whose X and Y have different shapes are dropped; they turned out to be different acquisitions, not simple rotations.
+- **Subset: PD-FS, transverse plane.** This is the largest single sequence and plane. It includes 41 pairs from a "q" protocol variant: despite the name it is not quantitative MRI, just one saved scanner protocol whose settings fall inside the normal PD-FS range. 26 pairs whose X and Y have different shapes are dropped; they turned out to be different acquisitions, not simple rotations.
 - **Normalisation:** each volume is divided by its own 99.5th-percentile brightness, then clipped to [0, 1]. The training files are raw (values 0 to ~1500), not pre-normalised.
 - **Size:** each slice is resampled to 0.7 mm pixels, then centre-cropped or padded to 256×256 (17.9 cm across). Source sizes ranged from 232×256 to 640×640.
 - **Alignment:** many raw pairs are a few pixels apart. We shift Y onto X with one in-plane translation per pair (median 0.8 px, 90% ≤ 2.2 px), which raises median NCC from 0.84 to 0.91. X is never modified.
@@ -250,8 +250,6 @@ Every learned model lands at 31.2–31.3 dB, whatever its input, size of trainin
 - **Not grain in Y.** The noise in Y alone would allow about 43.8 dB; the models' error is about 22× larger than that noise.
 - **Likely cause (not proven):** X and Y do not show exactly the same anatomy. They are two separate scans, so the patient's knee can sit slightly differently, including along the leg, between slices. For scale, two *neighbouring* clean slices (~4 mm apart) differ at 23.5 dB. Part of the X→Y difference is therefore unpredictable from X, and no network can learn it.
 
-Our full-image PSNR is not comparable to the paper's 28.47 dB, because the preprocessing and normalisation differ.
-
 ---
 
 ## 10. Knee-mask fix
@@ -336,8 +334,8 @@ Rows go from mild (top) to severe (bottom); the number above each image is that 
 
 Zoomed views of the knee centre: `results/test/panel_zoom.png`. Error maps |prediction − Y|: `results/test/panel_error.png`.
 
-### On the paper's benchmark
-The KMAR-50K paper reports U-Net 28.47 dB / SSIM 0.927 on transverse slices. Our M1 gets 29.13 dB / 0.873 on test. The two are **not comparable**: preprocessing differs (we use raw files with our own normalisation, 0.7 mm resampling and a 256² crop), as does the choice of pairs.
+### On comparing with other work
+Our absolute PSNR/SSIM values depend on our own preprocessing (raw files with our own normalisation, 0.7 mm resampling, a 256² crop) and on which pairs we kept, so they should not be compared directly with numbers obtained under a different protocol.
 
 ### 11b. Extra seeds and the frequency loss (added 26 Nov, after the first test evaluation)
 

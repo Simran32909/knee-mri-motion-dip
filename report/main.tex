@@ -89,7 +89,7 @@ analysis and are natural candidates for ``hints'' to a network.
 
 \paragraph{Learned correction.} U-Nets~\cite{ronneberger2015} with residual learning~\cite{zhang2017} are the
 standard architecture for image-to-image restoration, and have been applied to MRI motion
-correction~\cite{kustner2019}. KMAR-50K~\cite{kmar50k} provides a U-Net benchmark on transverse knee slices.
+correction~\cite{kustner2019}.
 
 % =====================================================================================================
 \section{Data}\label{sec:data}
@@ -99,8 +99,7 @@ training cohort (2020--22, 1{,}339 complete pairs, 1{,}104 patients) is split by
 authors' 2023 cohort (101 pairs, 85 patients) is used as our \emph{test} set and was evaluated once, at the end.
 
 \paragraph{Subset.} Following the proposal, we use one sequence and one plane: proton-density fat-suppressed (PD-FS)
-transverse slices. This is the largest single (sequence, plane) group, and the plane of the dataset's U-Net
-benchmark. Pairs whose $X$ and $Y$ have different array shapes are excluded; inspection showed them to be different
+transverse slices. This is the largest single (sequence, plane) group. Pairs whose $X$ and $Y$ have different array shapes are excluded; inspection showed them to be different
 acquisitions rather than transposes.
 
 \paragraph{Preprocessing.} Each volume is divided by its 99.5th intensity percentile and clipped to $[0,1]$. Slices are
@@ -479,8 +478,8 @@ smooth as a Gaussian blur, so edge-preservation claims should be made cautiously
 slightly, and sharpness falls to about 0.6 of the clean scan's.
 
 \paragraph{Limitations.} One sequence (PD-FS) and one plane (transverse) are evaluated. The ablations and controls use one
-seed, and the Fourier loss was tried with one weight and one seed. Absolute numbers are not comparable to the dataset paper's U-Net benchmark (28.47\dB, SSIM 0.927~\cite{kmar50k}),
-because preprocessing, normalisation and pair selection differ. The reference-mismatch explanation is supported
+seed, and the Fourier loss was tried with one weight and one seed. Absolute PSNR/SSIM values depend on our preprocessing, normalisation and pair selection,
+so they should not be compared directly with numbers obtained under a different protocol. The reference-mismatch explanation is supported
 by indirect evidence only. Perceptual or adversarial losses were not explored; the Fourier loss shows that restoring texture is possible
 but does not by itself make it match the reference.
 
@@ -507,8 +506,7 @@ regenerates every test number in this report.
 \begin{thebibliography}{99}\small
 \bibitem{kmar50k} Y.~Wang, F.~Shi, ``KMAR-50K: A multi-view open-access dataset of paired knee MRI for motion
 artifact removal,'' Mendeley Data, v6, 2025. doi:10.17632/xw7mrg7ntg.6 (part 1), doi:10.17632/95w9f5tzz8.6 (part 2).
-% TODO(user): if the accompanying journal paper is found, cite it here as well; the U-Net benchmark
-% (28.47 dB / SSIM 0.927, used in Sec. 2 and the Discussion) comes from that paper and is not yet verified.
+% TODO(user): if the accompanying journal paper is found, cite it here as well.
 \bibitem{zaitsev2015} M.~Zaitsev, J.~Maclaren, M.~Herbst, ``Motion artifacts in MRI: a complex problem with many partial solutions,'' \emph{J.\ Magn.\ Reson.\ Imaging}, 42(4):887--901, 2015.
 \bibitem{kustner2019} T.~K\"ustner et al., ``Retrospective correction of motion-affected MR images using deep learning frameworks,'' \emph{Magn.\ Reson.\ Med.}, 82(4):1527--1540, 2019.
 \bibitem{ronneberger2015} O.~Ronneberger, P.~Fischer, T.~Brox, ``U-Net: convolutional networks for biomedical image segmentation,'' in \emph{MICCAI}, 2015.
