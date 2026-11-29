@@ -18,6 +18,7 @@ from scipy import ndimage as ndi  # noqa: E402
 from skimage.metrics import structural_similarity  # noqa: E402
 
 from glossary import GLOSSARY  # noqa: E402
+from explainers import page_explainers  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw" / "kmar50k"
@@ -837,7 +838,7 @@ def page_glossary():
 
 
 PAGES = {"Overview": page_overview, "Findings & decisions": page_findings, "Pair explorer": page_pairs, "All slices": page_all_slices, "Frequency view": page_frequency,
-         "Gradients / multi-scale / directional": page_multiscale, "Glossary": page_glossary}
+         "Gradients / multi-scale / directional": page_multiscale, "Visual explainers": page_explainers, "Glossary": page_glossary}
 st.sidebar.title("KMAR-50K Viewer")
 choice = st.sidebar.radio("Page", list(PAGES))
 PAGES[choice]()
