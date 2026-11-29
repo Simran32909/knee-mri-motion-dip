@@ -238,3 +238,13 @@ __pycache__/
 # local-only notes (not on GitHub)
 PLAN.md
 CLAUDE.md
+
+# local wandb run folders
+wandb/
+
+# LaTeX build files
+report/*.aux
+report/*.log
+report/*.out
+report/*.fls
+report/*.fdb_latexmk

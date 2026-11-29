@@ -1,0 +1,5 @@
+# Ablations (residual, same backbone and budget, 1 seed). Pick the input set with --set, e.g.
+#   --set name=abl_XG  model.inputs=[G]        # X+G   (also [H], [D], [G,H], [G,D], [H,D])
+#   --set name=ctrl_random  model.inputs=[R]    # X + 15 fixed random filters (channel-count control)
+#   --set name=ctrl_learnstem model.inputs=[] model.learn_stem=15   # learnable 15-channel stem
+model: {inputs: [G], residual: true}

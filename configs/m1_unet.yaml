@@ -1,0 +1,2 @@
+# M1: image-only U-Net, predicts Y directly
+model: {inputs: [], residual: false}

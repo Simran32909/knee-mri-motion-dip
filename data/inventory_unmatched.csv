@@ -1,0 +1,7 @@
+split,kind,file,reason
+train,clean,2021_253-20210705002529_coronal_0.0.nii.gz,no partner
+train,clean,2021_255-20210712000527_coronal_0.0.nii.gz,no partner
+test,clean,2023_1_transection_0.0_N4_Norm_RegSyN.nii.gz,no partner
+test,clean,2023_1_transection_0.0.nii.gz,no partner
+test,artifact,2023_78_coronal_0.0_N4_Norm.nii.gz,no partner
+test,artifact,2023_78_coronal_0.0.nii.gz,no partner

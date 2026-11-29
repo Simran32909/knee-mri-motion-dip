@@ -1,0 +1,2 @@
+# M2: image-only U-Net, predicts the correction ΔX (Ŷ = X + ΔX) — control for "gain is only residual learning"
+model: {inputs: [], residual: true}

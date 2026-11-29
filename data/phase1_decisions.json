@@ -1,0 +1,8 @@
+{
+  "decided": "2026-11-24",
+  "subset": "PD-FS transverse, including q-variant (qpd_tse_fs_tra), same-shape pairs only",
+  "resizing": "resample in-plane to 0.7 mm pixels, then centre crop/pad to 256x256 (17.9 cm field of view)",
+  "split": "training cohort 2020-22 split 85/15 train/val by patient, fixed seed, data/splits.json, never regenerated",
+  "test": "authors' 2023 cohort (raw variant), PD-FS transverse incl. q, same-shape: 45 pairs",
+  "pair_quality_cutoff": "shift Y onto X (one in-plane translation per pair), keep train/val pairs with median NCC after shift >= 0.8; test pairs all kept, passes_cutoff flag in data/processed/manifest.csv"
+}

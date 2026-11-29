@@ -1,0 +1,5 @@
+# Smoke test only (scripts/29_smoke_test.py): overfit 16 training-cohort slices, val = the same slices.
+out_dir: runs/smoke
+data: {train: runs/smoke/data/overfit.npz, val: runs/smoke/data/overfit.npz}
+train: {iters: 1500, lr: 1.0e-3, warmup: 50, augment: false, val_every: 250, log_every: 50, stats_batches: 4, resume: false}
+wandb: {enabled: false}

@@ -1,0 +1,6 @@
+# PLAN §6.6 (optional): + FFT-magnitude L1 loss term, otherwise identical to m3_reg_3plane.yaml (2026-11-26).
+# M3 under test-B setup (2026-11-25): hints [G,H,D] + residual, sag/cor PD-FS added to training, regularisation,
+# 10k iters. Directly comparable to m2_reg3p_s0 (same data, budget, aug, weight decay, seed).
+model: {inputs: [G, H, D], residual: true}
+data: {train: data/processed/train_3plane.npz}
+train: {iters: 10000, val_every: 1000, weight_decay: 0.05, aug_zoom: 0.1, aug_intensity: 0.2, fft_w: 1.0}

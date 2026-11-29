@@ -1,0 +1,2 @@
+# M3 (proposed): input [X, G, H, D] = 16 channels, residual output. H/D settings may change after Phase 2.
+model: {inputs: [G, H, D], residual: true}

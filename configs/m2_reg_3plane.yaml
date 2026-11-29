@@ -1,0 +1,5 @@
+# Test B (2026-11-25): m2_reg + sagittal/coronal PD-FS training pairs (scripts/03_preprocess_extra_planes.py).
+# Val unchanged (transverse only) so it compares directly with m2_reg_s0 (test A).
+model: {inputs: [], residual: true}
+data: {train: data/processed/train_3plane.npz}
+train: {iters: 10000, val_every: 1000, weight_decay: 0.05, aug_zoom: 0.1, aug_intensity: 0.2}

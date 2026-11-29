@@ -1,0 +1,53 @@
+{
+  "criterion": "mean M3-M2 val PSNR over 3 seeds >= +0.1 dB AND M3 ahead in all 3 seeds",
+  "verdict": {
+    "small10": {
+      "mean_diff_db": 0.0035450447595242927,
+      "per_seed": [
+        0.0269,
+        -0.0302,
+        0.014
+      ],
+      "m3_ahead_all_seeds": false,
+      "criterion_met": false
+    },
+    "small25": {
+      "mean_diff_db": -0.01753448540450601,
+      "per_seed": [
+        -0.0171,
+        -0.0186,
+        -0.017
+      ],
+      "m3_ahead_all_seeds": false,
+      "criterion_met": false
+    }
+  },
+  "data_size_curve": {
+    "M2": {
+      "10%": 31.14,
+      "25%": 31.2233,
+      "100%": 31.3028
+    },
+    "M3": {
+      "10%": 31.1436,
+      "25%": 31.2057,
+      "100%": 31.2957
+    }
+  },
+  "wilcoxon_psnr": {
+    "small10": {
+      "metric": "psnr",
+      "mean_patient_diff": 0.0032,
+      "patients_m3_better": 0.4894,
+      "n_patients": 47,
+      "p_wilcoxon": 0.929
+    },
+    "small25": {
+      "metric": "psnr",
+      "mean_patient_diff": -0.017,
+      "patients_m3_better": 0.3404,
+      "n_patients": 47,
+      "p_wilcoxon": 0.0348
+    }
+  }
+}

@@ -1,0 +1,157 @@
+{
+  "input": {
+    "kind": "input",
+    "source": "X",
+    "setting": "-"
+  },
+  "Gaussian blur": {
+    "kind": "classical",
+    "source": "gaussian",
+    "setting": "sigma=0.6"
+  },
+  "Butterworth": {
+    "kind": "classical",
+    "source": "butterworth",
+    "setting": "cutoff=0.6, order=1"
+  },
+  "Wiener": {
+    "kind": "classical",
+    "source": "wiener",
+    "setting": "win=3, noise=0.01"
+  },
+  "one-axis low-pass": {
+    "kind": "classical",
+    "source": "directional",
+    "setting": "axis=auto, cutoff=0.6, order=1"
+  },
+  "non-local means": {
+    "kind": "classical",
+    "source": "nlm",
+    "setting": "h=8.0"
+  },
+  "wavelet": {
+    "kind": "classical",
+    "source": "wavelet",
+    "setting": "method=VisuShrink, wavelet=db2, sigma=None"
+  },
+  "median": {
+    "kind": "classical",
+    "source": "median",
+    "setting": "k=3"
+  },
+  "M1": {
+    "kind": "network",
+    "source": "m1_reg3p_s0",
+    "setting": "best.pt @ it 9000"
+  },
+  "M2": {
+    "kind": "network",
+    "source": "m2_reg3p_s0",
+    "setting": "best.pt @ it 9000"
+  },
+  "M3": {
+    "kind": "network",
+    "source": "m3_reg3p_s0",
+    "setting": "best.pt @ it 10000"
+  },
+  "abl G": {
+    "kind": "ablation",
+    "source": "abl_G_3p",
+    "setting": "best.pt @ it 10000"
+  },
+  "abl H": {
+    "kind": "ablation",
+    "source": "abl_H_3p",
+    "setting": "best.pt @ it 9000"
+  },
+  "abl D": {
+    "kind": "ablation",
+    "source": "abl_D_3p",
+    "setting": "best.pt @ it 10000"
+  },
+  "abl G+H": {
+    "kind": "ablation",
+    "source": "abl_GH_3p",
+    "setting": "best.pt @ it 10000"
+  },
+  "abl G+D": {
+    "kind": "ablation",
+    "source": "abl_GD_3p",
+    "setting": "best.pt @ it 10000"
+  },
+  "abl H+D": {
+    "kind": "ablation",
+    "source": "abl_HD_3p",
+    "setting": "best.pt @ it 10000"
+  },
+  "ctrl random": {
+    "kind": "ablation",
+    "source": "ctrl_random_3p",
+    "setting": "best.pt @ it 10000"
+  },
+  "ctrl learnable": {
+    "kind": "ablation",
+    "source": "ctrl_learnstem_3p",
+    "setting": "best.pt @ it 10000"
+  },
+  "small10 M2 s0": {
+    "kind": "small_data",
+    "source": "small10_m2_s0",
+    "setting": "best.pt @ it 3000"
+  },
+  "small10 M2 s1": {
+    "kind": "small_data",
+    "source": "small10_m2_s1",
+    "setting": "best.pt @ it 3000"
+  },
+  "small10 M2 s2": {
+    "kind": "small_data",
+    "source": "small10_m2_s2",
+    "setting": "best.pt @ it 3000"
+  },
+  "small10 M3 s0": {
+    "kind": "small_data",
+    "source": "small10_m3_s0",
+    "setting": "best.pt @ it 2000"
+  },
+  "small10 M3 s1": {
+    "kind": "small_data",
+    "source": "small10_m3_s1",
+    "setting": "best.pt @ it 2000"
+  },
+  "small10 M3 s2": {
+    "kind": "small_data",
+    "source": "small10_m3_s2",
+    "setting": "best.pt @ it 3000"
+  },
+  "small25 M2 s0": {
+    "kind": "small_data",
+    "source": "small25_m2_s0",
+    "setting": "best.pt @ it 5000"
+  },
+  "small25 M2 s1": {
+    "kind": "small_data",
+    "source": "small25_m2_s1",
+    "setting": "best.pt @ it 4000"
+  },
+  "small25 M2 s2": {
+    "kind": "small_data",
+    "source": "small25_m2_s2",
+    "setting": "best.pt @ it 5000"
+  },
+  "small25 M3 s0": {
+    "kind": "small_data",
+    "source": "small25_m3_s0",
+    "setting": "best.pt @ it 5000"
+  },
+  "small25 M3 s1": {
+    "kind": "small_data",
+    "source": "small25_m3_s1",
+    "setting": "best.pt @ it 4000"
+  },
+  "small25 M3 s2": {
+    "kind": "small_data",
+    "source": "small25_m3_s2",
+    "setting": "best.pt @ it 5000"
+  }
+}
