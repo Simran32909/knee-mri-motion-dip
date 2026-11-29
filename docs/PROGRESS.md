@@ -286,7 +286,7 @@ Script `scripts/08_knee_mask.py` adds the new mask to val (same slices) and re-s
 
 ### Main result
 
-![Test: gain over input with 95% CI](../results/test/methods_ci.png)
+![Test: gain over input with 95% CI, networks = mean of 3 seeds](../results/test/methods_ci_3seed.png)
 
 | Test, 44 patients | PSNR | knee PSNR | background PSNR | SSIM | edge F1 | air ghosting % | sharpness vs Y |
 |---|---|---|---|---|---|---|---|
