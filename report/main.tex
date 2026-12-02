@@ -152,7 +152,7 @@ agreed in sign.
 34 of 38 statistics change reproducibly (\cref{fig:effects}). \textbf{Motion adds fine-scale energy.}
 High-frequency spectrum energy rises by $32\%$ (92\% of patients). The finest diagonal wavelet band rises by $129\%$,
 the finest pyramid band by $24\%$, and Sobel magnitude by $11\%$ (97\% of patients). Narrow Gabor filters rise by
-10--14\% at \emph{every} orientation, while coarse bands change by only about 2\%. \textbf{No direction stands out.}
+11--14\% at \emph{every} orientation, while coarse bands change by only about 2\%. \textbf{No direction stands out.}
 No angular sector's share of the spectrum changes reproducibly, and a per-scan estimate of ghost direction proved
 unreliable. Correlation of these changes with artifact severity is weak (Spearman $\rho\le0.34$). Based on this, we kept
 all three hint groups, with $H$ emphasising the finest bands and $D$ covering four orientations at two scales.
@@ -420,7 +420,7 @@ data & set & s0 & s1 & s2 & mean \\
 \subsection{Severity}
 \Cref{tab:severity} breaks the test results down by severity. The test cohort is more severely affected than
 validation (56\% of slices fall in the validation-defined ``severe'' tercile), which explains its lower absolute
-scores. The networks' lead over the blur is similar at every level (+0.3 to +0.5\dB). M3 is 0.04--0.06\dB{} below
+scores. The networks' lead over the blur is similar at every level (+0.25 to +0.54\dB). M3 is 0.04--0.06\dB{} below
 M2 at every level.
 
 \begin{table}[t]
@@ -498,14 +498,15 @@ hidden by the reference's own variability.
 On real paired knee MRI, explicit gradient, multi-scale and directional representations do not improve a residual
 U-Net. This holds across three seeds, six ablations, two controls, two reduced-data regimes and an added
 Fourier-magnitude loss, on both validation and a held-out
-test cohort. Networks outperform seven tuned classical filters by about 0.4\dB, mainly by removing ghosts outside the
+test cohort. Networks outperform seven tuned classical filters by 0.26--0.36\dB, mainly by removing ghosts outside the
 anatomy. All learned models share a ceiling that appears to come from the motion scan and its rescan not showing
 exactly the same anatomy. The DIP analysis remained useful: it explained why directional filtering fails (real motion
 has no consistent orientation) and why classical filters only denoise.
 
 \paragraph{Reproducibility.} Code, configurations, per-slice results and figures are in the project repository
-(branch \texttt{phase1-pipeline}). Splits are fixed in \texttt{data/splits.json}. \texttt{scripts/40\_evaluate.py}
-regenerates every test number in this report.
+(branch \texttt{main}). Splits are fixed in \texttt{data/splits.json}. \texttt{scripts/40\_evaluate.py} produces the
+seed-0 test results, \texttt{scripts/41\_evaluate\_extra.py} the 3-seed and Fourier-loss results, and
+\texttt{scripts/42\_methods\_ci\_3seed.py} the confidence-interval figure.
 
 % =====================================================================================================
 \begin{thebibliography}{99}\small
