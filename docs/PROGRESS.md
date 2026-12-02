@@ -146,7 +146,6 @@ flowchart TB
 
 ![The 15 hint images M3 receives](../results/figures/explainers/3_ghd_hints.png)
 
-Background explainers: `results/figures/explainers/1_fourier.png` (what a spectrum is), `2_unet_training.png`, `4_metrics.png`.
 
 ---
 
