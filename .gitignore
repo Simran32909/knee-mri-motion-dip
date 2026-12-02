@@ -252,3 +252,4 @@ report/*.fdb_latexmk
 # demo sample + trained weights ARE versioned (notebooks/demo.ipynb runs from a fresh clone)
 !demo/*.npz
 !weights/*.pt
+results/viewer_examples/
