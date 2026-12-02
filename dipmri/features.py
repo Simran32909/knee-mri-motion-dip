@@ -10,7 +10,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from skimage.filters import gabor_kernel
 
-# skimage theta -> stripe orientation the filter responds to (checked in scripts/29_smoke_test.py)
+# skimage theta -> stripe orientation the filter responds to (checked on synthetic stripe images during development)
 STRIPE = {0: "vertical", 45: "diagonal /", 90: "horizontal", 135: "diagonal \\"}
 
 

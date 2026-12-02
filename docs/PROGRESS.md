@@ -371,15 +371,13 @@ The environment is the `simran_kmar50` venv (torch 2.14, CUDA). Data, processed 
 | Inventory | `scripts/00_inventory.py` | `data/inventory.csv` |
 | Preprocess + split | `scripts/01_preprocess.py`, `scripts/02_pair_quality.py` | `data/processed/{train,val,test}.npz`, `data/splits.json` |
 | Extra planes (setup B) | `scripts/03_preprocess_extra_planes.py` | `data/processed/train_3plane.npz` |
-| Phase 1 checks | `scripts/07_phase1_checks.py` | `results/figures/phase1/` |
 | Knee mask | `scripts/08_knee_mask.py` | `results/knee_mask/` |
-| Phase 2 analysis | `scripts/10_analysis.py`, `scripts/11_ghost_examples.py` | `results/analysis/` |
+| Phase 2 analysis | `scripts/10_analysis.py` | `results/analysis/` |
 | Classical filters | `scripts/20_classical.py` | `results/classical/` |
 | Training | `scripts/30_train.py configs/<cfg>.yaml --set name=<run> seed=<s>` | `runs/<run>/` |
 | Setup B configs | `m{1,2,3}_reg_3plane.yaml`; ablations `abl_3plane.yaml` (`scripts/run_phase5_queue.sh`) | |
 | Small-data test | `scripts/run_small_data_queue.sh`, then `24_small_data_eval.py`, `25_small_data_report.py` | `results/small_data/` |
 | Val breakdown / ceiling / reference-free | `scripts/21_val_breakdown.py`, `22_ceiling_debug.py`, `23_reference_free.py` | `results/{val_breakdown,ceiling_debug,reference_free}/` |
 | Final test evaluation (run once) | `CUDA_VISIBLE_DEVICES=1 python scripts/40_evaluate.py --wandb` (`--smoke N` = dry run on val) | `results/test/` |
-| Figures in this document | `scripts/26_doc_figures.py` | `docs/figures/` |
 
 Runs are logged to wandb (project `knee-mri-motion-dip`, groups `classical`, `small_data`).

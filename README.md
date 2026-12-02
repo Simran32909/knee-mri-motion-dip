@@ -107,6 +107,5 @@ weights/     M1/M2/M3 seed-0 checkpoints (best on validation)
 results/     all tables (CSV/JSON) and figures behind the report
 report/      LaTeX source + PDF
 docs/        PROGRESS.md + figures
-viewer/      Streamlit dataset/results viewer
 data/        inventory, pair quality, splits, preprocessing decisions (raw/processed data not versioned)
 ```

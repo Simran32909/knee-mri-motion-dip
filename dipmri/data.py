@@ -8,7 +8,7 @@ Processed format (one file per split, written by scripts/01_preprocess.py):
         fg     bool    (N, S, S)  foreground (knee) mask from Otsu on the clean volume
         pair   str     (N,)       pair id  <patient>_<plane>_<series>
         k      int16   (N,)       slice index in the original volume
-Slices are shown "upright" = vol[:, :, k].T (same convention as the viewer).
+Slices are shown "upright" = vol[:, :, k].T (the convention used in all figures).
 
 PROVISIONAL (needs the user's OK in Phase 1): in-plane sizes range 232x256 .. 640x640 with pixel sizes
 0.27 .. 0.7 mm, so slices are first resampled to a common pixel size (`spacing_mm`) and then centre
